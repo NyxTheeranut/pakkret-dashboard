@@ -26,8 +26,10 @@ What it does:
 If anything does not arrive (not signed in, offline, downloads blocked) it says so and carries on with what is
 already in Source Data. Usage:
     python3 sync/fetch_links.py            # fetch, then file them. A file already in Downloads from the last
-                                           # 10 minutes (config: fetch.fresh_minutes) is not downloaded again
-    python3 sync/fetch_links.py --force    # always download again
+                                           # 10 minutes (config: fetch.fresh_minutes) is not downloaded again, and
+                                           # neither is a file for a month before last month that Source Data
+                                           # already holds (e.g. in December, Sep and Oct files are final)
+    python3 sync/fetch_links.py --force    # always download again, closed months included
     python3 sync/fetch_links.py --dry-run  # only list which files it would fetch
 Test options: --root, --watch (repeatable), --downloads <dir>, --opener <command> (replaces the browser).
 """
@@ -41,6 +43,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlparse, urlunparse
 
@@ -314,6 +317,41 @@ def close_tabs(browser, tabs):
     return ok
 
 
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+MONTH_IN_NAME = re.compile(r"(?<![a-z])(" + "|".join(MONTHS) + r")[a-z]*[\s'’_.\-]*(20\d{2}|\d{2})(?!\d)")
+QUARTER_IN_NAME = re.compile(r"(?<![a-z0-9])q([1-4])\s*(20\d{2}|\d{2})(?!\d)")
+
+
+def period_end(name):
+    """(year, month) of the last month a file's name says it covers -- "AE Monitoring_Sep'26" -> (2026, 9),
+    "..._Q226" -> (2026, 6) -- or None when the name carries no month or quarter."""
+    low = name.lower()
+    m = MONTH_IN_NAME.search(low)
+    if m:
+        y = int(m.group(2))
+        return (y + 2000 if y < 100 else y, MONTHS.index(m.group(1)) + 1)
+    q = QUARTER_IN_NAME.search(low)
+    if q:
+        y = int(q.group(2))
+        return (y + 2000 if y < 100 else y, int(q.group(1)) * 3)
+    return None
+
+
+def is_settled(name, today):
+    """A month before last month is closed: its file no longer changes, so a copy we already hold is final."""
+    end = period_end(name)
+    if not end:
+        return False
+    last_month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+    return end < last_month
+
+
+def held_in_source_data(root, name):
+    key = intake.norm_name(name).casefold()
+    src = root / "Territory Explorer" / "Source Data"
+    return any(intake.norm_name(p.name).casefold() == key for p in src.glob("*/*.xlsx")) if src.is_dir() else False
+
+
 def fresh_in_downloads(folder, name, minutes):
     """A valid copy of `name` already in Downloads that was saved within the last `minutes` minutes ->
     (path, age in minutes), else None. Browser "(1)" copies count as the same file; the newest wins."""
@@ -403,8 +441,12 @@ def main(argv=None):
     # Files already sitting in Downloads from the last few minutes (e.g. you downloaded them by hand just now)
     # are not downloaded again: the file check below picks them up from there.
     fresh_min = float(fcfg["fresh_minutes"])
+    today = date.today()
     to_fetch = []
     for it in items:
+        if not args.force and is_settled(it["name"], today) and held_in_source_data(root, it["name"]):
+            say(f"  · {it['name']}  (closed month, already in Source Data: not downloading again)")
+            continue
         hit = None if (args.force or fresh_min <= 0 or not dl_dir.is_dir()) else fresh_in_downloads(dl_dir, it["name"], fresh_min)
         if hit:
             say(f"  · {it['name']}  (already in Downloads, saved {hit[1]:.0f} min ago: not downloading again)")
@@ -449,7 +491,7 @@ def main(argv=None):
                 json.dump([str(p) for p in arrived], f)
         say()
     elif not args.dry_run:
-        say("  nothing to download: everything is already in Downloads\n")
+        say("  nothing to download: every file is either a closed month we already hold or fresh in Downloads\n")
     intake.main(passthrough + (["--cleanup-manifest", manifest] if manifest else []))
 
 

@@ -124,5 +124,17 @@ class RoutingNewStores(unittest.TestCase):
         self.assertNotIn("D3", code_to_canonical)
 
 
+class FetchSkipsClosedMonths(unittest.TestCase):
+    def test_only_months_before_last_month_count_as_closed(self):
+        import fetch_links as f
+        dec = date(2026, 12, 2)
+        self.assertTrue(f.is_settled("AE Monitoring_Oct'26.xlsx", dec))
+        self.assertTrue(f.is_settled("Commit Target GA Mass_Migrant _Q226 (1).xlsx", dec))
+        self.assertFalse(f.is_settled("AE Monitoring_Nov'26.xlsx", dec))
+        self.assertFalse(f.is_settled("RTR_Commit Routing Q42026.xlsx", dec))
+        self.assertFalse(f.is_settled("7-Eleven Store Database.xlsx", dec))
+        self.assertTrue(f.is_settled("AE Monitoring_Nov'26.xlsx", date(2027, 1, 5)))
+
+
 if __name__ == "__main__":
     unittest.main()
