@@ -16270,7 +16270,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
         var bar = document.getElementById("topbarCms");
         var top = document.querySelector(".topbar");
         var ids = ["rtrCmTabs", "sevCmTabs", "ovFilters"];
-        var src = null, queued = false;
+        var src = null, queued = false, shown = false, hideTimer;
         function visibleSource() {
           for (var i = 0; i < ids.length; i++) {
             var el = document.getElementById(ids[i]);
@@ -16279,25 +16279,45 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           return null;
         }
         function build() {
-          bar.innerHTML = "";
-          if (!src) return;
-          Array.prototype.forEach.call(src.querySelectorAll(".cm-tab"), function (tab) {
-            var name = (tab.querySelector("span") || tab).textContent.trim();
-            var b = document.createElement("button");
-            b.type = "button";
-            b.className = "topbar-cm" + (tab.classList.contains("active") ? " active" : "");
-            b.setAttribute("aria-pressed", tab.classList.contains("active") ? "true" : "false");
-            b.textContent = name.split(" ")[0];
+          var tabs = src ? src.querySelectorAll(".cm-tab") : [];
+          // same chips as before (a CM click re-renders the page tabs): update in place so the
+          // active highlight slides over instead of the row being rebuilt
+          if (tabs.length !== bar.children.length) {
+            bar.innerHTML = "";
+            Array.prototype.forEach.call(tabs, function (_, i) {
+              var b = document.createElement("button");
+              b.type = "button";
+              b.className = "topbar-cm";
+              b.style.setProperty("--i", i);
+              b.addEventListener("click", function () { if (b._tab) b._tab.click(); });
+              bar.appendChild(b);
+            });
+          }
+          Array.prototype.forEach.call(tabs, function (tab, i) {
+            var b = bar.children[i], on = tab.classList.contains("active");
+            b._tab = tab;
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+            b.textContent = (tab.querySelector("span") || tab).textContent.trim().split(" ")[0];
             b.title = tab.textContent.trim();
-            b.addEventListener("click", function () { tab.click(); });
-            bar.appendChild(b);
           });
         }
         function update() {
           queued = false;
           var s = visibleSource();
           if (s !== src) { src = s; build(); }
-          bar.hidden = !src || src.getBoundingClientRect().bottom > top.getBoundingClientRect().bottom;
+          var show = !!src && src.getBoundingClientRect().bottom <= top.getBoundingClientRect().bottom;
+          if (show === shown) return;
+          shown = show;
+          clearTimeout(hideTimer);
+          if (show) {
+            bar.hidden = false;
+            void bar.offsetWidth; // let the start state paint so the entrance transitions
+            bar.classList.add("in");
+          } else {
+            bar.classList.remove("in");
+            hideTimer = setTimeout(function () { if (!shown) bar.hidden = true; }, 180);
+          }
         }
         function schedule() { if (!queued) { queued = true; requestAnimationFrame(update); } }
         window.addEventListener("scroll", schedule, { passive: true });
@@ -16491,10 +16511,14 @@ h1,h2,h3,.display{font-family:var(--font-display)}
 .topbar-cms{display:flex;gap:6px;margin-left:auto;overflow-x:auto;scrollbar-width:none;max-width:100%}
 .topbar-cms[hidden]{display:none}
 .topbar-cms::-webkit-scrollbar{display:none}
-.topbar-cm{flex:none;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;font:500 14px var(--font-ui);white-space:nowrap}
+.topbar-cm{flex:none;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;font:500 14px var(--font-ui);white-space:nowrap;
+  opacity:0;transform:translateY(-6px);transition:opacity .16s ease,transform .16s ease,background-color .2s ease,color .2s ease,border-color .2s ease}
+.topbar-cms.in .topbar-cm{opacity:1;transform:none;transition:opacity .28s cubic-bezier(.2,.8,.2,1) calc(var(--i,0)*35ms),transform .32s cubic-bezier(.2,.8,.2,1) calc(var(--i,0)*35ms),background-color .2s ease,color .2s ease,border-color .2s ease}
+.topbar-cms.in .topbar-cm:active{transform:scale(.96);transition-delay:0s}
 .topbar-cm:hover{background:rgba(255,255,255,.1)}
 .topbar-cm.active{background:#fff;border-color:#fff;color:var(--ink)}
 @media (max-width:560px){.topbar-cms{order:3;flex-basis:100%;margin-left:0}}
+@media (prefers-reduced-motion:reduce){.topbar-cm,.topbar-cms.in .topbar-cm{transform:none;transition:opacity .12s linear}}
 
 </style>
 </body>
