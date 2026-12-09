@@ -124,6 +124,16 @@ class RoutingNewStores(unittest.TestCase):
         self.assertNotIn("D3", code_to_canonical)
 
 
+class RoutingPicksNewestPeriod(unittest.TestCase):
+    def test_next_quarter_wins_although_its_name_sorts_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("RTR_Commit Routing Q42026.xlsx", "RTR_Commit Routing Q12027.xlsx"):
+                wb = openpyxl.Workbook()
+                wb.active.title = "RTR_Route"
+                wb.save(Path(tmp) / name)
+            self.assertEqual(u._find_routing_workbook(Path(tmp)).name, "RTR_Commit Routing Q12027.xlsx")
+
+
 class FetchSkipsClosedMonths(unittest.TestCase):
     def test_only_months_before_last_month_count_as_closed(self):
         import fetch_links as f
@@ -134,6 +144,10 @@ class FetchSkipsClosedMonths(unittest.TestCase):
         self.assertFalse(f.is_settled("RTR_Commit Routing Q42026.xlsx", dec))
         self.assertFalse(f.is_settled("7-Eleven Store Database.xlsx", dec))
         self.assertTrue(f.is_settled("AE Monitoring_Nov'26.xlsx", date(2027, 1, 5)))
+        # a name without a month takes its folder's month
+        self.assertTrue(f.is_settled("7-Eleven Store Database.xlsx", dec, "Sep 26"))
+        self.assertFalse(f.is_settled("7-Eleven Store Database.xlsx", dec, "Nov 26"))
+        self.assertFalse(f.is_settled("7-Eleven Store Database.xlsx", dec, "7-11"))
 
 
 if __name__ == "__main__":

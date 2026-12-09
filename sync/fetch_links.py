@@ -98,7 +98,7 @@ def collect(cfg, watch):
                 continue
             name = expected_name(url, p.name[:-4])
             if any(fnmatch.fnmatch(name.casefold(), r["pattern"].casefold()) for r in rules):
-                found.setdefault(name.casefold(), {"name": name, "url": url})
+                found.setdefault(name.casefold(), {"name": name, "url": url, "folder": p.parent.name})
             else:
                 skipped += 1
     for item in cfg.get("links", []):
@@ -337,9 +337,10 @@ def period_end(name):
     return None
 
 
-def is_settled(name, today):
-    """A month before last month is closed: its file no longer changes, so a copy we already hold is final."""
-    end = period_end(name)
+def is_settled(name, today, folder=""):
+    """A month before last month is closed: its file no longer changes, so a copy we already hold is final.
+    A name without a month falls back to its folder's name ("7-11/Oct 26/..." -> Oct 2026)."""
+    end = period_end(name) or period_end(folder)
     if not end:
         return False
     last_month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
@@ -444,7 +445,7 @@ def main(argv=None):
     today = date.today()
     to_fetch = []
     for it in items:
-        if not args.force and is_settled(it["name"], today) and held_in_source_data(root, it["name"]):
+        if not args.force and is_settled(it["name"], today, it.get("folder", "")) and held_in_source_data(root, it["name"]):
             say(f"  · {it['name']}  (closed month, already in Source Data: not downloading again)")
             continue
         hit = None if (args.force or fresh_min <= 0 or not dl_dir.is_dir()) else fresh_in_downloads(dl_dir, it["name"], fresh_min)

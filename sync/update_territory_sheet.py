@@ -53,6 +53,8 @@ from pathlib import Path
 
 import openpyxl
 
+from fetch_links import period_end
+
 # These are cosmetic complaints about the xlsx's own formatting (a print area, a
 # conditional-formatting rule, a sparkline group openpyxl doesn't preserve on
 # read) -- never about the data this script actually reads. Left enabled they
@@ -74,6 +76,43 @@ SEV_DIR = TERRITORY_DIR / "Source Data" / "7-11"
 SYNC_SECRET_FILE = DASHBOARD_DIR / "Config" / "territory_sync_secret.txt"
 
 
+class _Screen:
+    """--quiet (the Update launchers): every line still goes to the log file, but the window only shows
+    progress, the month totals and the lines someone has to act on -- the per-sheet chatter
+    ("aggregating ... failed" on summary sheets, the non-fatal column warnings) stays in the log."""
+    KEEP = re.compile(r"^\[|^Will publish|^Uploading|^Done --|will delete|unchanged since last run|"
+                      r"missing required columns|^\s{2}[A-Z][a-z]{2} 20\d\d\s+GA|rror")
+
+    def __init__(self, console, log):
+        self.console, self.log, self.buf, self.hidden, self.blank = console, log, "", 0, True
+
+    def write(self, s):
+        self.log.write(s)
+        self.buf += s
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            if not line.strip():
+                if not self.blank:
+                    self.console.write("\n")
+                self.blank = True
+            elif self.KEEP.search(line):
+                self.console.write(line + "\n")
+                self.blank = False
+            else:
+                self.hidden += 1
+        return len(s)
+
+    def flush(self):
+        self.console.flush()
+        self.log.flush()
+
+
+LOG_FILE = TERRITORY_DIR / "Source Data" / "last update log.txt"  # Source Data/ is git-ignored: the log names stores
+if __name__ == "__main__" and "--quiet" in sys.argv:
+    _console = sys.stdout
+    sys.stdout = _Screen(_console, open(LOG_FILE, "w", encoding="utf-8"))
+
+
 def _find_latest(folder, pattern):
     # "~$..." lock files Excel creates while the real file is open sort FIRST here (reverse=True,
     # and "~" is a high-value character), so without this filter, having the source workbook open
@@ -88,6 +127,12 @@ def _find_latest(folder, pattern):
     return candidates[0] if candidates else None
 
 
+def _newest_first(p):
+    # The period the name covers (Q42026 -> Dec 2026, Nov'26 -> Nov 2026), then when the copy arrived.
+    # Sorting by name picked "Q42026" over "Q12027" and an old month's file over a new one.
+    return (period_end(p.name) or (0, 0), p.stat().st_mtime)
+
+
 def _find_rtr_workbook(folder):
     # Filename-sort alone (_find_latest's usual trick) assumed exactly one .xlsx ever lives in
     # this folder. That stopped being true the day a second, differently-shaped RTR workbook
@@ -97,10 +142,10 @@ def _find_rtr_workbook(folder):
     # has zero month sheets; a missing mapping sheet degrades silently instead (code_to_canonical
     # ends up empty, so every store looks unmapped) -- exactly the kind of wrong-but-not-crashing
     # result that could get published without anyone noticing. So: actually open each candidate
-    # (sheet names only, cheap) and skip any that lack a real mapping sheet, newest-by-name first.
+    # (sheet names only, cheap) and skip any that lack a real mapping sheet, newest first.
     candidates = sorted(
         (p for p in folder.glob("*.xlsx") if not p.name.startswith("~$")),
-        key=lambda p: p.name,
+        key=_newest_first,
         reverse=True,
     )
     skipped = []
@@ -135,7 +180,7 @@ def _find_routing_workbook(folder, exclude=None):
     # data a publish can proceed without.
     candidates = sorted(
         (p for p in folder.glob("*.xlsx") if not p.name.startswith("~$") and p != exclude),
-        key=lambda p: p.name,
+        key=_newest_first,
         reverse=True,
     )
     for p in candidates:
@@ -2997,4 +3042,10 @@ ROUTING_XLSX_PATH = _find_routing_workbook(RTR_DIR, exclude=RTR_XLSX_PATH)
 SEV_PATHS = sorted(p for p in SEV_DIR.glob("*.xlsx") if not p.name.startswith("~$"))
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        if isinstance(sys.stdout, _Screen):
+            screen, sys.stdout = sys.stdout, _console
+            screen.flush()
+            print(f"\n  ({screen.hidden} detail lines saved to Source Data/{LOG_FILE.name})")

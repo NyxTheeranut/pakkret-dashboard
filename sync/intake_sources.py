@@ -24,6 +24,7 @@ Reads no secrets. Usage:
 Test/override options: --root <dir> (a Dashboard folder), --watch <dir> (repeatable, replaces the config).
 """
 import argparse
+from collections import Counter
 import fnmatch
 import hashlib
 import json
@@ -156,6 +157,7 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--root", default=str(DEFAULT_ROOT))
     ap.add_argument("--watch", action="append", default=[])
+    ap.add_argument("--verbose", action="store_true", help="list every folder that is searched")
     ap.add_argument("--quiet-links", action="store_true", help="do not explain .url shortcuts (fetch_links.py handles them)")
     ap.add_argument("--cleanup-manifest", default=None,
                     help="JSON list of downloads made by fetch_links.py; they are deleted after a successful run")
@@ -174,8 +176,11 @@ def main(argv=None):
     now = time.time()
 
     say("▶ Checking for new files…" + ("  (dry run: nothing will be changed)" if args.dry_run else ""))
-    for w in watch:
-        say(f"  looking in: {w['path']}")
+    # one line instead of a path per folder (a OneDrive account can mount several); --verbose lists them
+    say(f"  looking in {len(watch)} folder(s): Downloads and OneDrive (--verbose lists them)")
+    if args.verbose:
+        for w in watch:
+            say(f"    {w['path']}")
 
     # 1) collect candidates, newest per target name
     best = {}                      # (dest, name) -> (mtime, size, path)
@@ -274,8 +279,9 @@ def main(argv=None):
             prune_archive(archive_dir, target.name, int(cfg["keep_archive"]))
         os.replace(tmp, target)
 
-    for n, why in skipped:
-        say(f"  ! skipped   {n}  ({why})")
+    # the same file seen in several OneDrive folders is one problem, so one line
+    for (n, why), times in Counter(skipped).items():
+        say(f"  ! skipped   {n}  ({why})" + (f"  x{times}" if times > 1 else ""))
     if link_only and not args.quiet_links:
         say("  ! link only: " + ", ".join(sorted(set(link_only))))
         say("    these OneDrive shortcuts are web links, not the Excel files, so they cannot be read.")
