@@ -124,6 +124,40 @@ class RoutingNewStores(unittest.TestCase):
         self.assertNotIn("D3", code_to_canonical)
 
 
+class ClosedStores(unittest.TestCase):
+    def test_routing_group_is_read_and_close_hides_only_without_sales(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routing.xlsx"
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "RTR_Route"
+            ws.append(["Dtac code", "True code", "Retailer Name", "Cluster", "COM", "CM", "Group \nTiers By BW"])
+            ws.append(["D1", "T1", "Shop", "Pak Kret", "Com A", "Cm A", "Defend"])
+            ws.append(["D2", "T2", "Gone", "Pak Kret", "Com A", "Cm A", " Close "])
+            wb.save(path)
+            groups = {}
+            u.extract_routing_overrides(path, {"D1": "D1", "D2": "D2"}, {}, groups)
+        self.assertEqual(groups, {"D1": "Defend", "D2": "Close"})
+        self.assertTrue(u.is_hidden_closed(groups["D2"], 0))
+        self.assertFalse(u.is_hidden_closed(groups["D2"], 3))
+        self.assertFalse(u.is_hidden_closed(groups["D1"], 0))
+
+    def test_closed_7_11_store_leaves_only_months_without_sales_or_target(self):
+        def store(code, ga, target=0):
+            bm = dict(u.ZERO_SEV_MONTH, ga=ga, simTypes={})
+            return {"code": code, "name": code, "cm": "Cm A", "ae": "", "khet": "", "fyai": "", "gm": "",
+                    "district": "", "closed": True, "daily": {}, "byMonth": {"202612": bm},
+                    "targetByMonth": {"202612": target}}
+        rows = u.build_sev_month_tables("202612", [store("sold", 4), store("idle", 0), store("owed", 0, 5)])
+        self.assertEqual([r[0] for r in rows["stores"]["rows"]], ["sold", "owed"])
+
+    def test_sev_close_status_is_collected_from_a_header_below_row_one(self):
+        rows = [[None], [None, None], ["PARTNER_CODE", "Status"], ["71", "Open"], ["72", "Close"], ["73", "Renovate"]]
+        closed = set()
+        u.collect_closed_codes(rows, closed)
+        self.assertEqual(closed, {"72"})
+
+
 class RoutingPicksNewestPeriod(unittest.TestCase):
     def test_next_quarter_wins_although_its_name_sorts_first(self):
         with tempfile.TemporaryDirectory() as tmp:

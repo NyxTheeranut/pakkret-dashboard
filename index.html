@@ -2387,6 +2387,13 @@ main section:nth-child(n+6) { animation-delay: 0.15s; }
 .kpi-split { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
 .kpi-split > div { display: flex; justify-content: space-between; gap: 12px; }
 .kpi-split b { font-family: "IBM Plex Mono", "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.kpi-split-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.kpi-split-row > div { flex-direction: column; justify-content: flex-start; gap: 2px; min-width: 0; padding: 0 10px; }
+.kpi-split-row > div:first-child { padding-left: 0; }
+.kpi-split-row > div + div { border-left: 1px solid var(--line); }
+.kpi-split-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-split-row b { font-size: 15px; }
+.sort-select[hidden] { display: none; }
 @media (min-width: 1100px) {
   #rtrKpiGrid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #rtrKpiGrid:has(> :nth-child(5):last-child) > :last-child { grid-column: auto; }
@@ -3162,6 +3169,12 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                   &times;
                 </button>
               </div>
+              <select class="sort-select" id="rtrGroupSelect" aria-label="กลุ่มร้าน" hidden>
+                <option value="">ทุกกลุ่มร้าน</option>
+                <option value="AIS Convert">AIS Convert</option>
+                <option value="Activate">Activate</option>
+                <option value="Defend">Defend</option>
+              </select>
               <select class="sort-select" id="rtrSortSelect">
                 <option value="m1">เรียงตาม M1</option>
                 <option value="ga">เรียงตามยอด GA</option>
@@ -3763,6 +3776,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             currentMallType: null,
             currentCOM: null,
             search: "",
+            group: "",
             sortKey: "m1",
             sortDir: "desc",
             redZoneSortKey: "achieve",
@@ -6434,7 +6448,9 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               var fresh = stores.filter(function (s) { return s.ga > 0 && !seen[s.code]; }).length;
               notes.unshift("ร้านใหม่ " + fmt(fresh) + " ร้าน (ไม่เคยมียอดตั้งแต่ " + state.rtr.months[0].label + ")");
             }
-            return { label: "จำนวนร้าน", value: fmt(scope.storeCount), sub: rtrCurrentMonth().label, subNote: notes };
+            var groups = rtrGroupCounts(stores);
+            return { label: "จำนวนร้าน", value: fmt(scope.storeCount), sub: rtrCurrentMonth().label, subNote: notes,
+              row: groups && groups.map(function (g) { return [g.name, fmt(g.n)]; }) };
           }
           var cards = [
             {
@@ -6473,10 +6489,28 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                       })
                       .join("")
                   : "") +
-                "</div></div>"
+                "</div>" +
+                (c.row
+                  ? '<div class="kpi-split kpi-split-row">' +
+                    c.row.map(function (r) { return "<div><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></div>"; }).join("") +
+                    "</div>"
+                  : "") +
+                "</div>"
               );
             })
             .join("");
+        }
+        // The routing sheet's store groups, in its own order. null when this data has no groups (older Sheet).
+        var RTR_GROUPS = ["AIS Convert", "Activate", "Defend"];
+        function rtrGroupCounts(stores) {
+          if (!stores.some(function (s) { return s.group; })) return null;
+          return RTR_GROUPS.map(function (name) {
+            return { name: name, n: stores.filter(function (s) { return s.group === name; }).length };
+          });
+        }
+        function rtrGroupFilter(stores) {
+          var g = state.rtr.group;
+          return g ? stores.filter(function (s) { return s.group === g; }) : stores;
         }
 
 
@@ -9175,7 +9209,12 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
         }
 
         function renderRtrTable() {
-          var stores = rtrCurrentStores();
+          var all = rtrCurrentStores();
+          var sel = $("rtrGroupSelect");
+          sel.hidden = !rtrGroupCounts(all);
+          if (sel.hidden) state.rtr.group = "";
+          sel.value = state.rtr.group;
+          var stores = rtrGroupFilter(all);
           var q = state.rtr.search.trim().toLowerCase();
           if (q)
             stores = stores.filter(function (s) {
@@ -9334,7 +9373,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           ].filter(Boolean);
           var scope = parts.length ? parts.join(" / ") : "ภาพรวมทุก CM";
           var q = state.rtr.search.trim();
-          return scope + (q ? ' · ค้นหา "' + q + '"' : "");
+          return scope + (state.rtr.group ? " · กลุ่ม " + state.rtr.group : "") + (q ? ' · ค้นหา "' + q + '"' : "");
         }
         function rtrOpenExportModal() {
           var sortSel = $("rtrExportSort");
@@ -9365,6 +9404,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             ? rtrQuadrantZoneStores()
             : rtrCurrentStores();
           if (!isQuadrant) {
+            stores = rtrGroupFilter(stores);
             var q = state.rtr.search.trim().toLowerCase();
             if (q)
               stores = stores.filter(function (s) {
@@ -10350,6 +10390,11 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           updateSearchClearBtn("rtrSearchInput", "rtrSearchClear");
           renderRtrTable();
           $("rtrSearchInput").focus();
+        });
+        $("rtrGroupSelect").addEventListener("change", function (e) {
+          state.rtr.group = e.target.value;
+          state.rtr.visibleCount = 20;
+          renderRtrTable();
         });
         $("rtrSortSelect").addEventListener("change", function (e) {
           state.rtr.sortKey = e.target.value;
@@ -15351,6 +15396,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                         return Number(v) || 0;
                       })
                     : null,
+                // r[40] newest -- the routing sheet's "Group Tiers By BW" (AIS Convert / Activate / Defend). Absent = "".
+                group: r.length > 40 ? String(r[40] || "").trim() : "",
                 simTypes: {},
                 daily: {},
               };

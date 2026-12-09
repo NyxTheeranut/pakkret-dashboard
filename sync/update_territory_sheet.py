@@ -752,7 +752,7 @@ def _pick_routing_cm_column(header, body_rows, cluster_col, com_col):
     return cands[-1]
 
 
-def extract_routing_overrides(path, code_to_canonical, new_stores=None):
+def extract_routing_overrides(path, code_to_canonical, new_stores=None, canonical_to_group=None):
     """Reads the 'routing' workbook's own 'RTR_Route' sheet for two things the primary
     workbook doesn't have: a genuinely live per-store target for whichever month this file is
     currently tracking, and each store's COM (field rep one level below CM -- confirmed by
@@ -779,6 +779,8 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None):
       canonical_to_cm: {canonicalCode: cmName}
     new_stores (optional, filled in place): {canonicalCode: {name, district}} for stores this
     sheet lists but the primary roster doesn't; code_to_canonical is extended for them too.
+    canonical_to_group (optional, filled in place): {canonicalCode: "AIS Convert"/"Activate"/
+    "Defend"/"Close"} from the "Group Tiers By BW" column.
     All {} if the sheet isn't shaped as expected -- this is optional extra data, a publish
     must still succeed without it (e.g. the file briefly missing between quarters)."""
     target_overrides = {}
@@ -807,6 +809,7 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None):
     name_col = next((i for i, h in enumerate(header)
                      if h and "retailer" in str(h).lower() and "name" in str(h).lower()), None)
     district_col = idx.get("อำเภอ")
+    group_col = idx.get("group tiers by bw")
     blocks = parse_target_blocks(header)
 
     for r in range(h_idx + 1, len(rows2d)):
@@ -842,6 +845,10 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None):
             cm = str(get(row, cm_col) or "").strip()
             if cm:
                 canonical_to_cm[canonical] = cm
+        if group_col is not None and canonical_to_group is not None:
+            group = str(get(row, group_col) or "").strip()
+            if group:
+                canonical_to_group[canonical] = group
 
         for b in blocks:
             tgt = num(get(row, b["targetIdx"])) if b["targetIdx"] >= 0 else 0
@@ -1095,6 +1102,10 @@ def aggregate_rtr_sheet(rows2d, code_to_canonical, canonical_to_cm, canonical_to
     }
 
 
+def is_hidden_closed(status, ga):
+    return str(status or "").strip().lower() == "close" and not ga > 0
+
+
 def fill_dormant_roster_stores(result, canonical_to_cm, canonical_to_name, canonical_to_district,
                                 canonical_to_mall_type, canonical_to_stock):
     """Adds a zero-valued store entry for every roster code (canonical_to_cm) that had no
@@ -1238,7 +1249,8 @@ def build_rtr_month_tables(m):
             s.get("com", ""),
             s.get("revGa", s["ga"]),  # GA whose revenue has been reported -- see revenue_maturity
             s.get("ap1dMM", 0), s.get("ap30dMM", 0),
-        ] + (s.get("tiersMM") or [""] * 8))  # blank, not 0: a store without the split must not read as "no AP1D"
+        ] + (s.get("tiersMM") or [""] * 8)  # blank, not 0: a store without the split must not read as "no AP1D"
+          + [s.get("group", "")])
         for day in sorted(s["daily"].keys(), key=str):
             d = s["daily"][day]
             daily_rows.append([s["code"], day, d["ga"], d["revAmt"], d["mass"], d["migrant"], d["tourist"],
@@ -1266,7 +1278,7 @@ def build_rtr_month_tables(m):
                         "ap30d", "revAmt", "mass", "migrant", "tourist", "target", "m1"]
                        + ["tier_" + l for l in TIER_LABELS]
                        + ["hasStock", "tStock", "dStock", "stock", "coverMth", "com", "revGa", "ap1dMM", "ap30dMM"]
-                       + ["tierMM_" + l for l in TIER_LABELS],
+                       + ["tierMM_" + l for l in TIER_LABELS] + ["group"],
             "rows": stores_rows,
         },
         "daily": {
@@ -1345,6 +1357,7 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
     routing_target_overrides = {}
     canonical_to_com = {}
     canonical_to_cm_override = {}
+    canonical_to_group = {}
     com_targets = {}  # {monthAbbr: {comName: {total, massMigrant, tourist, m1Total, achM1Total, ...}}}
     # Month sheet NAMES the routing workbook's CM override is trusted for -- deliberately
     # NARROWER than "months whose raw rows came from the routing workbook". A month the
@@ -1360,7 +1373,7 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
         print(f"  routing workbook: {routing_path.name}")
         new_stores = {}
         routing_target_overrides, canonical_to_com, canonical_to_cm_override = extract_routing_overrides(
-            routing_path, code_to_canonical, new_stores)
+            routing_path, code_to_canonical, new_stores, canonical_to_group)
         for code, info in new_stores.items():
             if info["name"]:
                 canonical_to_name.setdefault(code, info["name"])
@@ -1469,6 +1482,7 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
     for m in months:
         for s in m["stores"]:
             s["com"] = canonical_to_com.get(s["code"], "")
+            s["group"] = canonical_to_group.get(s["code"], "")
         d = parse_sheet_date(m["sheetName"])
         mo_key = MONTH_LABEL[d["monthIndex"]].lower() if d else None
         coms_here = {s["com"] for s in m["stores"] if s["com"]}
@@ -1490,6 +1504,15 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
             if patched:
                 print(f"  {m['label']}: patched per-store target onto {patched} stores "
                       f"from the routing workbook")
+
+    # A store the routing sheet marks Close is hidden in a month it has no sale and no target
+    # (requested); one that still sold or still carries a target stays, so GA and target sums stay whole.
+    for m in months:
+        before = len(m["stores"])
+        m["stores"] = [s for s in m["stores"]
+                       if not (is_hidden_closed(s.get("group"), s["ga"]) and not s["target"] > 0)]
+        if len(m["stores"]) < before:
+            print(f"  {m['label']}: {before - len(m['stores'])} closed store(s) hidden")
 
     for m in months:
         t = m["totals"]
@@ -1801,6 +1824,20 @@ def aggregate_sev_rows(rows2d, stores_map, stats, day_owner, sheet_idx):
                 bm["trueGa"] += ga
             if sim_type:
                 bm["simTypes"][sim_type] = bm["simTypes"].get(sim_type, 0) + ga
+
+
+def collect_closed_codes(rows2d, closed):
+    """Adds every PARTNER_CODE whose Status is Close (7-Eleven Store Database, AE Monitoring's
+    Monitor Store) to `closed`. Sheets without both columns in their first 5 rows add nothing."""
+    for h in range(min(5, len(rows2d))):
+        idx = {str(v).strip(): i for i, v in enumerate(rows2d[h] or []) if v is not None}
+        if "PARTNER_CODE" in idx and "Status" in idx:
+            for row in rows2d[h + 1:]:
+                if row and is_hidden_closed(get(row, idx["Status"]), 0):
+                    code = get(row, idx["PARTNER_CODE"])
+                    if code not in (None, ""):
+                        closed.add(str(code).strip())
+            return
 
 
 def aggregate_roster_rows(rows2d, code_to_cm, roster_stats):
@@ -2266,6 +2303,8 @@ def build_sev_month_tables(month_key, all_stores, cm_targets_by_month=None, rev_
     for s in all_stores:
         bm = s["byMonth"].get(month_key) or ZERO_SEV_MONTH
         target_val = s["targetByMonth"].get(month_key, 0)
+        if s.get("closed") and is_hidden_closed("close", bm["ga"]) and not target_val > 0:
+            continue  # closed store with no sale and no target this month: hidden (requested)
         stores_rows.append([
             s["code"], s["name"], s["cm"], s["ae"], s["khet"], s["fyai"], s["gm"], s["district"],
             bm["ga"], bm["revAmt"], bm["ap100"], bm["ap49"], bm["ap99"], bm["ap199"], bm["apOver199"],
@@ -2480,8 +2519,10 @@ def process_sev_files(paths):
     monitor_store_file_name = None
     le_by_store_file_name = None
     le_cm_target_file_name = None
+    closed_codes = set()
     for sh in other_sheets:
         try:
+            collect_closed_codes(sh["rows2D"], closed_codes)
             if looks_like_sev_ae_summary_sheet(sh["rows2D"]):
                 ae_mk = parse_month_from_filename(sh["fileName"])
                 if ae_mk:
@@ -2604,6 +2645,8 @@ def process_sev_files(paths):
     if followed:
         print(f"  {followed} store(s) with no {newest_mk} sale yet moved to their AE's current CM")
 
+    for s in all_stores:
+        s["closed"] = s["code"] in closed_codes
     unmapped_count = unmapped_ga = 0
     stores = []
     for s in all_stores:
