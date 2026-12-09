@@ -2912,6 +2912,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           <div class="sub">NTB : Pak Kret, Bang Bua Thong, Sai Noi</div>
         </div>
       </div>
+      <div class="topbar-cms" id="topbarCms" role="group" aria-label="เลือก CM" hidden></div>
       <button
         class="file-btn ghost debug-toggle-btn"
         id="debugToggleBtn"
@@ -16262,6 +16263,54 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
         }
       })();
     </script>
+    <script>
+      // Once the page's own CM picker scrolls under the top bar, a copy of it shows on the right of
+      // the bar. Each chip just clicks the real tab, so all filter logic stays in one place.
+      (function () {
+        var bar = document.getElementById("topbarCms");
+        var top = document.querySelector(".topbar");
+        var ids = ["rtrCmTabs", "sevCmTabs", "ovFilters"];
+        var src = null, queued = false;
+        function visibleSource() {
+          for (var i = 0; i < ids.length; i++) {
+            var el = document.getElementById(ids[i]);
+            if (el && el.offsetParent && el.querySelector(".cm-tab")) return el;
+          }
+          return null;
+        }
+        function build() {
+          bar.innerHTML = "";
+          if (!src) return;
+          Array.prototype.forEach.call(src.querySelectorAll(".cm-tab"), function (tab) {
+            var name = (tab.querySelector("span") || tab).textContent.trim();
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "topbar-cm" + (tab.classList.contains("active") ? " active" : "");
+            b.setAttribute("aria-pressed", tab.classList.contains("active") ? "true" : "false");
+            b.textContent = name.split(" ")[0];
+            b.title = tab.textContent.trim();
+            b.addEventListener("click", function () { tab.click(); });
+            bar.appendChild(b);
+          });
+        }
+        function update() {
+          queued = false;
+          var s = visibleSource();
+          if (s !== src) { src = s; build(); }
+          bar.hidden = !src || src.getBoundingClientRect().bottom > top.getBoundingClientRect().bottom;
+        }
+        function schedule() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+        window.addEventListener("scroll", schedule, { passive: true });
+        window.addEventListener("resize", schedule);
+        document.addEventListener("click", schedule);
+        var mo = new MutationObserver(function () { src = null; schedule(); });
+        ids.forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        });
+        schedule();
+      })();
+    </script>
   <script>window.__SCF={spot:1,count:0,ind:1,rv:0};</script>
   <script id="redesign-showcase-js">
 /* Showcase effects: spotlight, count-up, sliding tab indicator, scroll reveal. Vanilla, no libraries.
@@ -16438,6 +16487,14 @@ h1,h2,h3,.display{font-family:var(--font-display)}
 /* one radius rule: 12 containers, 8 controls */
 .card,.insight-card,.kpi-grid{border-radius:12px}
 .file-btn .ic,button .ic{width:1.1em;height:1.1em}
+/* CM chips copied into the top bar once the page's own picker scrolls away */
+.topbar-cms{display:flex;gap:6px;margin-left:auto;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.topbar-cms[hidden]{display:none}
+.topbar-cms::-webkit-scrollbar{display:none}
+.topbar-cm{flex:none;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;font:500 14px var(--font-ui);white-space:nowrap}
+.topbar-cm:hover{background:rgba(255,255,255,.1)}
+.topbar-cm.active{background:#fff;border-color:#fff;color:var(--ink)}
+@media (max-width:560px){.topbar-cms{order:3;flex-basis:100%;margin-left:0}}
 
 </style>
 </body>
