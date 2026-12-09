@@ -2387,6 +2387,8 @@ main section:nth-child(n+6) { animation-delay: 0.15s; }
 .kpi-split { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
 .kpi-split > div { display: flex; justify-content: space-between; gap: 12px; }
 .kpi-split b { font-family: "IBM Plex Mono", "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.kpi-side { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 6px; }
+.kpi-side .sub { margin-top: 0; padding-left: 18px; border-left: 1px solid var(--line); }
 .kpi-split-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
 .kpi-split-row > div { flex-direction: column; justify-content: flex-start; gap: 2px; min-width: 0; padding: 0 10px; }
 .kpi-split-row > div:first-child { padding-left: 0; }
@@ -6449,7 +6451,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               notes.unshift("ร้านใหม่ " + fmt(fresh) + " ร้าน (ไม่เคยมียอดตั้งแต่ " + state.rtr.months[0].label + ")");
             }
             var groups = rtrGroupCounts(stores);
-            return { label: "จำนวนร้าน", value: fmt(scope.storeCount), sub: rtrCurrentMonth().label, subNote: notes,
+            return { label: "จำนวนร้าน", value: fmt(scope.storeCount), sub: rtrCurrentMonth().label, subNote: notes, side: true,
               row: groups && groups.map(function (g) { return [g.name, fmt(g.n)]; }) };
           }
           var cards = [
@@ -6478,7 +6480,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               return (
                 '<div class="kpi-card"><div class="label">' +
                 esc(c.label) +
-                '</div><div class="value">' +
+                "</div>" + (c.side ? '<div class="kpi-side">' : "") + '<div class="value">' +
                 c.value +
                 '</div><div class="sub">' +
                 esc(c.sub) +
@@ -6489,7 +6491,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                       })
                       .join("")
                   : "") +
-                "</div>" +
+                "</div>" + (c.side ? "</div>" : "") +
                 (c.row
                   ? '<div class="kpi-split kpi-split-row">' +
                     c.row.map(function (r) { return "<div><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></div>"; }).join("") +
