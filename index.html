@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link
@@ -2906,6 +2906,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
       <button
         class="file-btn ghost debug-toggle-btn"
         id="debugToggleBtn"
+        hidden
         title="แสดง/ซ่อนแผงตรวจสอบข้อมูล"
       >
         <i class=ic-bug></i> Debug
@@ -3001,8 +3002,18 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           <section>
             <div class="section-head">
               <h2>เลือกมุมมอง</h2>
-              <span class="hint">Overview = รวมทุก CM ในพื้นที่นี้</span>
-              <div class="tgt-stack">
+              <span class="hint">ภาพรวม = รวมทุก CM ในพื้นที่นี้</span>
+            </div>
+            <div class="cm-tabs" id="rtrCmTabs"></div>
+            <div class="filter-bar">
+              <button class="pill small" id="rtrFiltersToggle" type="button" aria-expanded="false" aria-controls="rtrFiltersBody">ตัวกรอง</button>
+              <span class="hint" id="rtrFiltersSummary"></span>
+            </div>
+            <div id="rtrFiltersBody" hidden>
+              <div class="ae-row" id="rtrDistrictRow"></div>
+              <div class="ae-row" id="rtrMallRow"></div>
+              <div class="ae-row filter-switches">
+
               <button
                 class="tgt-switch tgt-wide"
                 id="rtrUnlimitedBtn"
@@ -3023,9 +3034,6 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               ><span class="tgt-lbl">ซิม Tourist</span><span class="tgt-track" aria-hidden="true"><span class="tgt-thumb"></span><span class="tgt-opt">รวม</span><span class="tgt-opt">ไม่รวม</span></span></button>
               </div>
             </div>
-            <div class="cm-tabs" id="rtrCmTabs"></div>
-            <div class="ae-row" id="rtrDistrictRow"></div>
-            <div class="ae-row" id="rtrMallRow"></div>
             <div id="rtrCoverageNote"></div>
           </section>
 
@@ -3034,7 +3042,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                the raw totals it's measured against. -->
           <section>
             <div class="section-head">
-              <h2>Overall Performance เทียบ Target</h2>
+              <h2>ผลงานเทียบเป้า</h2>
               <span class="hint" id="perfHint"></span>
               <button
                 class="tgt-switch"
@@ -3453,7 +3461,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           </section>
           <section>
             <div class="section-head">
-              <h2>Overall Performance เทียบ Target</h2>
+              <h2>ผลงานเทียบเป้า</h2>
               <span class="hint" id="sevKpiHint"></span>
               <button
                 class="file-btn ghost-light"
@@ -5524,9 +5532,11 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
         // dot for the CURRENTLY ACTIVE tab without the panel itself being visible (it's hidden
         // by default now -- see #rtrHealth/#sevHealth in the CSS).
         var healthWarnCount = { rtr: 0, sev: 0 };
+        var DEBUG_MODE = /[?&#]debug\b/.test(location.search + location.hash);
         function renderDebugToggleBtn() {
           var btn = $("debugToggleBtn");
           if (!btn) return;
+          btn.hidden = !DEBUG_MODE;
           var warn = (healthWarnCount[state.activeTab] || 0) > 0;
           btn.classList.toggle("has-warn", warn);
         }
@@ -5746,6 +5756,14 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           var day = monthMaxDay(m);
           return day ? { label: m.label || m.sheetName, day: day } : null;
         }
+        // "อัปเดต 8 ธ.ค. 10:57" -- Thai month, Gregorian calendar, no year: th-TH alone prints the
+        // Buddhist year (2569) next to month labels that say 2026.
+        function syncedText() {
+          if (!state.cloudUpdatedAt) return "";
+          return " · อัปเดต " + new Date(state.cloudUpdatedAt).toLocaleString("th-TH-u-ca-gregory", {
+            day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+          });
+        }
         function rtrDataAsOfText() {
           var d = rtrLatestDataDay();
           return d ? "ข้อมูลถึงวันที่ " + d.day + " (" + d.label + ")" : "";
@@ -5756,21 +5774,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           // file-parsing statistics below (sheet counts, CM-mapping coverage, stray 7-11 rows)
           // are all zero and would read as alarming nonsense. Describe the source instead.
           if (state.rtr.fromCloud) {
-            $("rtrSheetNote").textContent =
-              "โหลดจาก Google Sheets · " +
-              state.rtr.months.length +
-              " เดือน: " +
-              state.rtr.months
-                .map(function (m) {
-                  return m.label || m.sheetName;
-                })
-                .join(", ") +
-              " · " +
-              rtrDataAsOfText() +
-              (state.cloudUpdatedAt
-                ? " · ซิงค์ล่าสุด " +
-                  new Date(state.cloudUpdatedAt).toLocaleString("th-TH")
-                : "");
+            $("rtrSheetNote").textContent = rtrDataAsOfText() + syncedText();
             return;
           }
           var names = state.rtr.months
@@ -6023,6 +6027,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           renderRtrMallTabs();
           renderRtrHealth();
           renderRtrCoverageNote();
+          renderRtrFiltersBar();
           renderRtrKpis();
           renderRtrQuality();
           renderPerformance();
@@ -6212,6 +6217,30 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           );
         }
 
+        // District, mall type and the two SIM switches live behind one "ตัวกรอง" button so the
+        // numbers reach the first screen. The summary next to it always says what is narrowing
+        // the view, so a closed panel never hides an active filter.
+        var rtrFiltersOpen = false;
+        function renderRtrFiltersBar() {
+          var btn = $("rtrFiltersToggle"), body = $("rtrFiltersBody"), sum = $("rtrFiltersSummary");
+          if (!btn || !body || !sum) return;
+          body.hidden = !rtrFiltersOpen;
+          btn.setAttribute("aria-expanded", rtrFiltersOpen ? "true" : "false");
+          btn.textContent = rtrFiltersOpen ? "ซ่อนตัวกรอง" : "ตัวกรอง";
+          var parts = [];
+          if (state.rtr.currentDistrict) parts.push("พื้นที่ " + state.rtr.currentDistrict);
+          if (state.rtr.currentMallType) parts.push("ทำเล " + state.rtr.currentMallType);
+          parts.push(state.rtr.excludeUnlimited ? "ไม่รวมซิมอันลิมิต" : "รวมซิมอันลิมิต");
+          parts.push(state.rtr.excludeTourist ? "ไม่รวมซิม Tourist" : "รวมซิม Tourist");
+          var narrowed = !!(state.rtr.currentDistrict || state.rtr.currentMallType);
+          sum.textContent = (narrowed ? "" : "ทุกพื้นที่ ทุกทำเล · ") + parts.join(" · ");
+          btn.classList.toggle("active", narrowed && !rtrFiltersOpen);
+        }
+        $("rtrFiltersToggle").addEventListener("click", function () {
+          rtrFiltersOpen = !rtrFiltersOpen;
+          renderRtrFiltersBar();
+        });
+
         // Warns when the numbers on screen are only part of the picture. The mall-type case is the
         // dangerous one in practice: mallType comes only from the store-master mapping sheet, and the
         // Tourist mapping sheet carries no "In Mall / Out Mall" column at all -- so filtering to
@@ -6265,15 +6294,6 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                       fmt(untaggedTourist) +
                       ")"
                     : ""),
-              );
-            } else if (!state.rtr.currentMallType) {
-              msgs.push(
-                fmt(untaggedCount) +
-                  " ร้าน (GA " +
-                  fmt(untaggedGA) +
-                  " · " +
-                  pct(untaggedGA / totalGA) +
-                  ") ไม่มีข้อมูลทำเล - จะหายไปถ้ากดกรอง In Mall / Out mall",
               );
             }
           }
@@ -6976,6 +6996,41 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               ],
             },
           ];
+          // No committed target yet (every month until the target file is filled in): the
+          // "เทียบเป้า" group would be six dashes. Show what IS known instead -- actual so far,
+          // daily average and the run-rate landing -- and say once, plainly, that the target is
+          // not out yet. Same run-rate basis as %Ach (RR) and the forecast card.
+          var noTarget = segInfo.supported && !(segInfo.target > 0);
+          if (noTarget) {
+            var actNow = segInfo.ga != null ? segInfo.ga : isM1 ? t.m1 : t.ga;
+            var ntPace = pacing && pacing.daysElapsed > 0 ? pacing : null;
+            groups[0] = {
+              title: "ยอดจริง (ยังไม่มีเป้า)",
+              cards: [
+                {
+                  label: isM1 ? "Actual M1" : "Actual GA",
+                  value: fU(actNow || 0),
+                  sub: ntPace
+                    ? "ถึงวันที่ " + ntPace.daysElapsed + " จาก " + ntPace.daysInMonth + " วัน"
+                    : "",
+                },
+                {
+                  label: "เฉลี่ยต่อวัน",
+                  value: ntPace ? fU((actNow || 0) / ntPace.daysElapsed) : "—",
+                  sub: ntPace ? "ยอดจริง ÷ " + ntPace.daysElapsed + " วันที่ผ่านมา" : "ไม่มีข้อมูลรายวัน",
+                },
+                {
+                  label: "คาดว่าจะจบเดือนที่",
+                  value: ntPace
+                    ? fU(((actNow || 0) / ntPace.daysElapsed) * ntPace.daysInMonth)
+                    : "—",
+                  sub: ntPace ? "ถ้ายังทำได้เท่าจังหวะนี้" : "ไม่มีข้อมูลรายวัน",
+                },
+                { label: "เทียบเดือนก่อน", value: momTxt, sub: groups[2].cards[0].sub },
+              ],
+            };
+            groups[2].cards.shift(); // MOM moved up into the group above
+          }
           function halfHtml(h) {
             return (
               '<div class="kpi-half"><div class="label">' + esc(h.label) + '</div><div class="value">' + h.value + '</div><div class="sub" aria-hidden="true">&nbsp;</div>' +
@@ -7042,6 +7097,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                 " นับรวมอยู่ใน %Achieve ผ่านเป้ารวมของ CM แล้ว"
               : "ทุกร้านมีเป้าหมายเฉพาะบุคคล";
           if (isM1) $("perfHint").textContent = "เทียบเป้า M1 (บาท) ของ CM ที่ตั้งไว้เดือนนี้";
+          if (noTarget)
+            $("perfHint").textContent =
+              "เป้า" + (isM1 ? " M1 " : "") + "ของ " + (rtrCurrentMonth().label || "เดือนนี้") +
+              " ยังไม่ออก ตัวเลขด้านล่างคือยอดจริง เมื่อไฟล์เป้าออกแล้วกดอัปเดตอีกครั้ง ช่องเทียบเป้าจะกลับมาเอง";
         }
 
         // Required daily rate for one CM, coloured by whether they're already running fast enough:
@@ -10423,22 +10482,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           // this claim "หา CM ไม่เจอ 326 ร้าน" even though every store HAS a CM.
           if (state.sev.fromCloud) {
             $("sevSheetNote").textContent =
-              "โหลดจาก Google Sheets · " +
-              fmt(state.sev.stores.length) +
-              " ร้าน · " +
-              (state.sev.monthsAvailable || []).length +
-              " เดือน: " +
-              (state.sev.monthsAvailable || [])
-                .map(function (mk) {
-                  return sevMonthLabel(mk);
-                })
-                .join(", ") +
-              " · " +
-              sevDataAsOfText() +
-              (state.cloudUpdatedAt
-                ? " · ซิงค์ล่าสุด " +
-                  new Date(state.cloudUpdatedAt).toLocaleString("th-TH")
-                : "");
+              sevDataAsOfText() + " · " + fmt(state.sev.stores.length) + " ร้าน" + syncedText();
             return;
           }
           var note =
@@ -16333,8 +16377,13 @@ h1,h2,h3,.display{font-family:var(--font-display)}
 /* loading skeleton stays still (no infinite sweep) */
 .skel .sk::after{animation:none;display:none}
 /* GA / M1 switch: dark text on a light thumb, so both states pass contrast and the track is not flush with its labels */
-.tgt-switch .tgt-thumb{background:#fff;border:1px solid var(--line-strong);box-shadow:var(--shadow-1)}
-.tgt-switch:not(.is-m1) .tgt-opt:nth-child(2),.tgt-switch.is-m1 .tgt-opt:nth-child(3){color:var(--ink)}
+.filter-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:4px 0 8px}
+.filter-bar .hint{font-size:13px;color:var(--muted)}
+#rtrFiltersBody{padding:12px 0 2px}
+#rtrFiltersBody .filter-switches{display:flex;flex-wrap:wrap;gap:8px}
+.debug-toggle-btn[hidden]{display:none!important}
+.tgt-switch .tgt-thumb{background:var(--ink);border:1px solid var(--ink);box-shadow:var(--shadow-1)}
+.tgt-switch:not(.is-m1) .tgt-opt:nth-child(2),.tgt-switch.is-m1 .tgt-opt:nth-child(3){color:var(--panel)}
 /* big figures in the display face, tabular; tables keep the mono */
 .kpi-card .value{font-family:var(--font-display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 /* one radius rule: 12 containers, 8 controls */
