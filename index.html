@@ -2830,9 +2830,9 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .kpi-dual .sub { padding: 0 20px; }
 @media (max-width: 720px) { .kpi-card.kpi-dual { grid-column: 1 / -1; } .kpi-grid:has(.kpi-dual) > .kpi-card:last-child { grid-column: 1 / -1; } .kpi-dual .kpi-half { padding-left: 20px; } .kpi-dual .kpi-half + .kpi-half { padding-left: 20px; } }
 /* ---- activation quality band (AP1D vs its KPI bar, AP30D) ---------------------------------- */
-.aq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
-.aq-card { padding: 14px 20px 13px; min-width: 0; }
-.aq-card + .aq-card { border-left: 1px solid var(--line); }
+/* 1px gap over a line-coloured grid draws the dividers, so they stay right in 4 / 2x2 / 1 column */
+.aq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
+.aq-card { padding: 14px 20px 13px; min-width: 0; background: var(--panel); display: flex; flex-direction: column; }
 .aq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
 .aq-name { font-size: 13px; font-weight: 600; color: var(--ink); }
 .aq-chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
@@ -2857,20 +2857,22 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .aq-legend i { display: inline-block; flex: none; }
 .aq-legend i.t { width: 3px; height: 12px; border-radius: 2px; background: var(--ink); }
 .aq-legend i.p { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); box-sizing: border-box; }
-.aq-sub { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.aq-sub { margin-top: auto; padding-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
 .aq-sub b { color: var(--ink); font-weight: 600; }
 .aq-grid:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.aq-grid:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .aq-grid:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .aq-link { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; border-radius: 4px; }
 .aq-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .aq-cell { font-weight: 500; font-variant-numeric: tabular-nums; }
 .aq-cell.is-below { color: var(--alert); font-weight: 700; }
 @media (max-width: 980px) {
   .aq-grid:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .aq-grid > :nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+  .aq-grid:not(:has(> :nth-child(4))) > :nth-child(3) { grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
-  .aq-grid, .aq-grid:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr); }
-  .aq-card + .aq-card { border-left: 0; border-top: 1px solid var(--line); }
+  .aq-grid, .aq-grid:has(> :nth-child(3)), .aq-grid:has(> :nth-child(4)) { grid-template-columns: minmax(0, 1fr); }
+  .aq-grid > :nth-child(3) { grid-column: auto; }
 }
 .kpi-card .kpi-grey {
   margin-left: 8px; font-family: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1;
@@ -6454,11 +6456,15 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             if (!t) return "";
             var pt = prevM ? rtrTvsOf(prevM, rtrCurrentStores(prevM)) : null;
             var ok = t.rrPct != null && t.rrPct >= 1;
-            var fill = t.rrPct != null ? Math.min(1, t.rrPct) : 0;
-            var sub = [];
-            if (t.target != null) sub.push("เป้า <b>" + fmt(Math.round(t.target)) + "</b>");
-            if (t.running) sub.push("ข้อมูลถึงวันที่ " + t.day);
-            if (pt) sub.push(esc(prevM.label) + " " + fmt(pt.n));
+            var tgt = t.target != null ? Math.round(t.target) : null;
+            var scale = Math.max(t.rr, tgt || 0, pt ? pt.n : 0) || 1;
+            var fill = t.rr / scale;
+            var marks =
+              (tgt != null ? '<span class="aq-mark" style="left:' + (tgt / scale) * 100 + '%"></span>' : "") +
+              (pt ? '<span class="aq-mark prev" style="left:' + (pt.n / scale) * 100 + '%"></span>' : "");
+            var legend = [];
+            if (tgt != null) legend.push('<span><i class="t"></i>เป้า ' + fmt(tgt) + "</span>");
+            if (pt) legend.push('<span><i class="p"></i>' + esc(prevM.label) + " " + fmt(pt.n) + "</span>");
             return (
               '<div class="aq-card ' + (t.rrPct == null ? "" : ok ? "is-ok" : "is-below") + '">' +
               '<div class="aq-top"><span class="aq-name">TVS Now</span>' +
@@ -6467,11 +6473,11 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               (t.running ? '<span class="aq-vs">Run rate <b class="aq-rr">' + fmt(t.rr) + "</b></span>" : "") +
               (pt ? apxDiff(t.rr, pt.n, false) + '<span class="aq-vs">เทียบ ' + esc(prevM.label) + "</span>" : "") +
               "</div>" +
-              (t.rrPct != null
-                ? '<div class="aq-gauge" role="img" aria-label="' + esc("TVS Now run rate " + fmt(t.rr) + " จากเป้า " + fmt(Math.round(t.target))) + '">' +
-                  '<div class="aq-fill" style="transform:scaleX(' + fill + ')"></div></div>'
-                : "") +
-              '<div class="aq-sub">ลูกค้าที่ล็อกอิน TrueVisions NOW' + (sub.length ? " · " + sub.join(" · ") : "") + "</div></div>"
+              '<div class="aq-gauge" role="img" aria-label="' +
+              esc("TVS Now run rate " + fmt(t.rr) + (tgt != null ? ", เป้า " + fmt(tgt) : "") + (pt ? ", " + prevM.label + " " + fmt(pt.n) : "")) + '">' +
+              '<div class="aq-fill" style="transform:scaleX(' + fill + ')"></div>' + marks + "</div>" +
+              (legend.length ? '<div class="aq-legend">' + legend.join("") + "</div>" : "") +
+              '<div class="aq-sub">ลูกค้าที่ล็อกอิน TrueVisions NOW' + (t.running ? " · ข้อมูลถึงวันที่ " + t.day : "") + "</div></div>"
             );
           }
         }
