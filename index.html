@@ -3812,7 +3812,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             fileHandle: null,
             // Overview tab: months the user picked (null = default, the latest two)
             overviewMonths: null,
-            comLbSortKey: "gap",
+            comLbSortKey: "mtd",
             comLbSortDir: "asc",
             excludeUnlimited: (function () {
               try {
@@ -7252,15 +7252,14 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           { key: "stores", label: "ร้าน" },
           { key: "target", label: "Target" },
           { key: "ga", label: "GA" },
-          { key: "pace", label: "%MTD" },
-          { key: "gap", label: "ขาด/เกิน" },
           { key: "m1", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "ap1d", label: "%AP1D" },
           { key: "tvsRr", label: "TVS RR" },
           { key: "tvsAch", label: "%TVS (RR)" },
           { key: "achieve", label: "%Ach (RR)" },
-          { key: "mom", label: "MTD %MOM" },
+          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) ถึงวันนี้ ÷ Target ทั้งเดือน" },
+          { key: "mom", label: "%MOM" },
         ];
         function comLbSortValue(row, key) {
           if (key === "name") return row.com;
@@ -7269,6 +7268,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           if (key === "target") return row.target == null ? -1 : row.target;
           if (key === "achieve") return row.rrPct == null ? -1 : row.rrPct;
           if (key === "pace") return row.paceDelta == null ? -2 : row.paceDelta;
+          if (key === "mtd") return row.achievePct == null ? Infinity : row.achievePct;
           // Ascending puts the biggest projected shortfall first; no target sorts last.
           if (key === "gap") return row.surplus == null ? Infinity : row.surplus;
           if (key === "mom") return row.momPct == null ? -2 : row.momPct;
@@ -7590,6 +7590,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                   pctBadge(r.rrPct, "achieve") +
                   "</td>",
                 pace: '<td class="num-cell">' + paceHtml + "</td>",
+                mtd: '<td class="num-cell">' + pctBadge(r.achievePct, "achieve") + "</td>",
                 gap: '<td class="num-cell">' + signedUnits(r.surplus) + "</td>",
                 need: '<td class="num-cell">' + cmNeedCellHtml(r) + "</td>",
                 mom:
@@ -11379,7 +11380,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           },
           { key: "rev", label: "M1" },
           { key: "arpu", label: "ARPU" },
-          { key: "mom", label: "MTD %MOM" },
+          { key: "mom", label: "%MOM" },
         ];
         function aeLbSortValue(row, key) {
           if (key === "name") return row.ae;
@@ -11424,7 +11425,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           { key: "rev", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "achieve", label: "%Ach (RR)" },
-          { key: "mom", label: "MTD %MOM" },
+          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) ถึงวันนี้ ÷ Target ทั้งเดือน" },
+          { key: "mom", label: "%MOM" },
         ];
         function sevCmLbSortValue(row, key) {
           if (key === "name") return row.cm;
@@ -11432,6 +11434,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           if (key === "ga") return row.ga;
           if (key === "target") return row.target == null ? -1 : row.target;
           if (key === "achieve") return row.rrPct == null ? -1 : row.rrPct;
+          if (key === "mtd") return row.achievePct == null ? -1 : row.achievePct;
           if (key === "ap49") return row.ap49;
           if (key === "ap99") return row.ap99;
           if (key === "ap199") return row.ap199;
@@ -11684,6 +11687,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                   '<td class="num-cell">' +
                   (r.apUnder100Pct != null ? pct(r.apUnder100Pct) : "—") +
                   "</td>",
+                mtd: '<td class="num-cell">' + pctBadge(r.achievePct, "achieve") + "</td>",
                 mom:
                   '<td class="num-cell">' + pctBadge(r.momPct, "mom") + "</td>",
                 rev: revCell,
