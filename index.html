@@ -2844,6 +2844,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .aq-card.is-below .aq-value { color: var(--alert); }
 .aq-row .apx-d { font-size: 13px; }
 .aq-vs { font-size: 12px; color: var(--muted); }
+.aq-vs .aq-rr { color: var(--ink, #16201c); font-weight: 600; font-variant-numeric: tabular-nums; }
 .aq-gauge { position: relative; height: 6px; margin: 10px 0 8px; border-radius: 999px; background: rgba(21, 32, 29, 0.07); }
 .aq-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--muted); transform-origin: left center; }
 .aq-card.is-ok .aq-fill { background: var(--accent); }
@@ -3197,6 +3198,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                 <option value="ap1dSubs">เรียงตาม AP1D subs</option>
                 <option value="ap30dSubs">เรียงตาม AP30D subs</option>
                 <option value="ap1dConv">เรียงตาม %AP1D</option>
+                <option value="tvs">เรียงตาม TVS Now</option>
                 <option value="conv">เรียงตาม %AP30D</option>
                 <option value="lmtdGa">เรียงตาม GA (LMTD)</option>
                 <option value="ap300">เรียงตาม AP 300+</option>
@@ -6444,7 +6446,34 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             card("AP1D", a1, p1, AQ_KPI, apSub(a1) +
               ' · <a href="#rtrInsightsGrid" class="aq-link">ดูร้านที่ AP1D ต่ำ</a>') +
             card("AP30D", a30, p30, null, apSub(a30)) +
-            (h ? card("แพ็ก 300+ ของ AP1D", h, ph, null, "<b>" + fmt(h.ap) + "</b> จาก " + fmt(h.ga) + " ซิมที่ AP1D") : "");
+            (h ? card("แพ็ก 300+ ของ AP1D", h, ph, null, "<b>" + fmt(h.ap) + "</b> จาก " + fmt(h.ga) + " ซิมที่ AP1D") : "") +
+            tvsCard();
+          // TVS Now is a count with a target, not a rate: gauge = run rate ÷ target, the tick marks 100%.
+          function tvsCard() {
+            var t = rtrTvsOf(m, rtrCurrentStores());
+            if (!t) return "";
+            var pt = prevM ? rtrTvsOf(prevM, rtrCurrentStores(prevM)) : null;
+            var ok = t.rrPct != null && t.rrPct >= 1;
+            var fill = t.rrPct != null ? Math.min(1, t.rrPct) : 0;
+            var sub = [];
+            if (t.target != null) sub.push("เป้า <b>" + fmt(Math.round(t.target)) + "</b>");
+            if (t.running) sub.push("ข้อมูลถึงวันที่ " + t.day);
+            if (pt) sub.push(esc(prevM.label) + " " + fmt(pt.n));
+            return (
+              '<div class="aq-card ' + (t.rrPct == null ? "" : ok ? "is-ok" : "is-below") + '">' +
+              '<div class="aq-top"><span class="aq-name">TVS Now</span>' +
+              (t.rrPct != null ? '<span class="aq-chip">%Ach (RR) ' + pct(t.rrPct) + "</span>" : "") + "</div>" +
+              '<div class="aq-row"><span class="aq-value">' + fmt(t.n) + "</span>" +
+              (t.running ? '<span class="aq-vs">Run rate <b class="aq-rr">' + fmt(t.rr) + "</b></span>" : "") +
+              (pt ? apxDiff(t.rr, pt.n, false) + '<span class="aq-vs">เทียบ ' + esc(prevM.label) + "</span>" : "") +
+              "</div>" +
+              (t.rrPct != null
+                ? '<div class="aq-gauge" role="img" aria-label="' + esc("TVS Now run rate " + fmt(t.rr) + " จากเป้า " + fmt(Math.round(t.target))) + '">' +
+                  '<div class="aq-fill" style="transform:scaleX(' + fill + ')"></div></div>'
+                : "") +
+              '<div class="aq-sub">ลูกค้าที่ล็อกอิน TrueVisions NOW' + (sub.length ? " · " + sub.join(" · ") : "") + "</div></div>"
+            );
+          }
         }
 
         function renderRtrKpis() {
@@ -6525,6 +6554,24 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           return RTR_GROUPS.map(function (name) {
             return { name: name, n: stores.filter(function (s) { return s.group === name; }).length };
           });
+        }
+        // TrueVisions NOW logins (routing workbook "TVS_..." sheet, Login-Yes) for a set of stores.
+        // Its data runs to its own day (m.tvsDay), usually behind GA, so the run rate uses that day.
+        // target: the COMs' TG Final targets, only when the scope is whole COMs (no district / mall filter).
+        function rtrTvsOf(m, stores) {
+          if (!m || !stores.some(function (s) { return s.tvs != null; })) return null;
+          var n = stores.reduce(function (a, s) { return a + (s.tvs || 0); }, 0);
+          var p = rtrMonthPacing(m), dim = p ? p.daysInMonth : 0, day = m.tvsDay || 0;
+          var rr = day > 0 && dim > day ? Math.round((n * dim) / day) : n;
+          var target = null, tg = m.tvsTargets || {};
+          if (!state.rtr.currentDistrict && !state.rtr.currentMallType) {
+            var seen = {};
+            stores.forEach(function (s) {
+              if (s.com && tg[s.com] != null && !seen[s.com]) { seen[s.com] = 1; target = (target || 0) + Number(tg[s.com]); }
+            });
+          }
+          return { n: n, rr: rr, day: day, dim: dim, running: day > 0 && dim > day, target: target,
+                   rrPct: target > 0 ? rr / target : null };
         }
         function rtrGroupFilter(stores) {
           var g = state.rtr.group;
@@ -7205,6 +7252,9 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           { key: "m1", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "ap1d", label: "%AP1D" },
+          { key: "tvs", label: "TVS Now" },
+          { key: "tvsRr", label: "TVS RR" },
+          { key: "tvsAch", label: "%TVS (RR)" },
           { key: "achieve", label: "%Ach (RR)" },
           { key: "mom", label: "%MOM" },
         ];
@@ -7223,6 +7273,9 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           if (key === "m1") return row.m1;
           if (key === "arpu") return row.arpu == null ? -1 : row.arpu;
           if (key === "ap1d") return row.ap1dPct == null ? -1 : row.ap1dPct;
+          if (key === "tvs") return row.tvs ? row.tvs.n : -1;
+          if (key === "tvsRr") return row.tvs ? row.tvs.rr : -1;
+          if (key === "tvsAch") return row.tvs && row.tvs.rrPct != null ? row.tvs.rrPct : -1;
           return 0;
         }
         $("comTargetModeBtn").addEventListener("click", function () {
@@ -7422,6 +7475,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               com: com,
               storeCount: r.storeCount,
               ap1dPct: act.ok ? activationRate(act, "ap1d").rate : null,
+              tvs: rtrTvsOf(m, r.stores),
               ga: targetMode === "m1" ? rtrSegTargetInfo(cr, state.rtr.segToggle).ga : segInfo.ga,
               target: target,
               achievePct: achievePct,
@@ -7550,6 +7604,12 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                       (r.ap1dPct < AQ_KPI ? ' title="ต่ำกว่าเกณฑ์ ' + pct(AQ_KPI) + '"' : "") + ">" +
                       pct1(r.ap1dPct) + "</span>"
                     : "—") +
+                  "</td>",
+                tvs: '<td class="num-cell">' + (r.tvs ? fmt(r.tvs.n) : "—") + "</td>",
+                tvsRr: '<td class="num-cell">' + (r.tvs ? fmt(r.tvs.rr) : "—") + "</td>",
+                tvsAch:
+                  '<td class="num-cell">' +
+                  (r.tvs && r.tvs.rrPct != null ? pctBadge(r.tvs.rrPct, "achieve") : "—") +
                   "</td>",
               };
               return (
@@ -7875,7 +7935,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               var p = rtrMonthPacing(rtrCurrentMonth());
               return p
                 ? { factor: p.daysInMonth / p.daysElapsed, daysInMonth: p.daysInMonth, daysElapsed: p.daysElapsed,
-                    foot: "Run rate ในตารางนี้นับซิมที่เปิดใช้แล้ว (AP1D) ของทุกร้าน แยกตามช่วงราคา ส่วนการ์ด Run rate ด้านบนนับ GA (ซิมที่ขาย) เฉพาะร้านที่มีเป้า เพื่อเทียบกับเป้า ตัวเลขสองที่จึงไม่เท่ากัน" }
+                    foot: "Run rate ในตารางนี้นับเฉพาะซิมที่เปิดใช้แล้ว (AP1D) แยกตามช่วงราคา ส่วนการ์ด Run rate ด้านบนนับ GA ทั้งหมดที่ขายได้ ทั้งที่เปิดใช้แล้วและยังไม่เปิดใช้ ตัวเลขสองที่จึงไม่เท่ากัน" }
                 : { factor: 1 };
             })(),
             countDelta: false,
@@ -9136,6 +9196,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           { key: "ap30dSubs", label: "AP30D subs" },
           { key: "ap1dConv", label: "%AP1D" },
           { key: "conv", label: "%AP30D" },
+          { key: "tvs", label: "TVS Now" },
           { key: "m1", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "achieve", label: "%Achieve" },
@@ -9232,6 +9293,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               pct(s.ga > 0 ? s.ap30d / s.ga : 0) +
               "</td>"
             );
+          if (k === "tvs")
+            return '<td class="num-cell">' + (s.tvs == null ? "—" : fmt(s.tvs)) + "</td>";
           return '<td class="num-cell"></td>';
         }
         function rtrSortValue(s, key, runRate) {
@@ -9255,6 +9318,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             return sa == null ? -1 : sa;
           }
           if (key === "conv") return s.ga > 0 ? s.ap30d / s.ga : 0;
+          if (key === "tvs") return s.tvs == null ? -1 : s.tvs;
           return 0;
         }
 
@@ -9520,6 +9584,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             return pa != null ? fmt(pa) : "—";
           }
           if (col.key === "conv") return s.ga > 0 ? pct(s.ap30d / s.ga) : "—";
+          if (col.key === "tvs") return s.tvs == null ? "—" : fmt(s.tvs);
           return "";
         }
 
@@ -9547,6 +9612,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             var ca = arpuOf(s.m1, s.ga, s.ga, revGaOf(s));
             return ca != null ? plainNum(ca) : "—";
           }
+          if (col.key === "tvs") return s.tvs == null ? "—" : plainNum(s.tvs);
           return rtrExportCellText(col, s);
         }
 
@@ -15482,6 +15548,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                     : null,
                 // r[40] newest -- the routing sheet's "Group Tiers By BW" (AIS Convert / Activate / Defend). Absent = "".
                 group: r.length > 40 ? String(r[40] || "").trim() : "",
+                // TrueVisions NOW logins; null = this month has no TVS data (blank cell / older Sheet)
+                tvs: r.length > 41 && r[41] !== "" && r[41] != null ? Number(r[41]) || 0 : null,
                 simTypes: {},
                 daily: {},
               };
@@ -15551,6 +15619,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               cmTargetMap: cmTargetMap,
               comTargets: comTargets,
               revInfo: parts[6].rows,
+              tvsDay: Number(meta.tvsDay) || 0,
+              tvsTargets: (function () {
+                try { return meta.tvsTargets ? JSON.parse(meta.tvsTargets) : {}; } catch (e) { return {}; }
+              })(),
             };
           });
         }
@@ -15781,6 +15853,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               stores: g.stores,
               comTargets: g.comTargets || {},
               revInfo: g.revInfo || [],
+              tvsDay: g.tvsDay || 0,
+              tvsTargets: g.tvsTargets || {},
               sevTxByCode: new Map(), // 7-11 rows mixed into RTR sheets - not published, not needed here
               sevRowCount: 0,
             };

@@ -173,6 +173,28 @@ class RoutingComByPeriod(unittest.TestCase):
         self.assertEqual(to_cm, {"D1": "Cm New"})
 
 
+class TvsNow(unittest.TestCase):
+    def test_login_yes_counted_per_store_and_month_with_com_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routing.xlsx"
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "TVS_as of12Dec"
+            ws.append(["FUNNEL_GROUP", "TM_KEY_DATE", "TM_KEY_MONTH", "PARTNER_CODE"])
+            ws.append(["Login-Yes", date(2026, 12, 3), "2026/12", "T1"])
+            ws.append(["Login-Yes", date(2026, 12, 9), "2026/12", "D1"])
+            ws.append(["Login-No", date(2026, 12, 12), "2026/12", "D1"])
+            ws.append(["Login-Yes", date(2026, 12, 5), "2026/12", "OTHER"])
+            tg = wb.create_sheet("TG Final")
+            tg.append([None, "Name", "TVS now Ent.\n(RTR)\nTarget"])
+            tg.append([None, "Com A", 41.5])
+            wb.save(path)
+            counts, last, targets = u.extract_tvs(path, {"D1": "D1", "T1": "D1"})
+        self.assertEqual(counts, {"202612": {"D1": 2}})
+        self.assertEqual(last, {"202612": 12})
+        self.assertEqual(targets, {"Com A": 41.5})
+
+
 class RoutingPicksNewestPeriod(unittest.TestCase):
     def test_next_quarter_wins_although_its_name_sorts_first(self):
         with tempfile.TemporaryDirectory() as tmp:

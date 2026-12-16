@@ -752,6 +752,65 @@ def _pick_routing_cm_column(header, body_rows, cluster_col, com_col):
     return cands[-1]
 
 
+def extract_tvs(path, code_to_canonical):
+    """TrueVisions NOW logins per store per month from the routing workbook's "TVS_..." sheets
+    (one row per prepaid SIM sold with the bundle; FUNNEL_GROUP "Login-Yes" = the customer logged
+    in). Same count the workbook's PVT_<Mon> pivots feed into RTR_Route "TVS Now". The sheet name
+    carries the pull date ("TVS_as of12Dec"), so sheets are found by prefix; when two sheets carry
+    the same month, the one with more rows for it wins. Also the COM targets from 'TG Final'
+    ("TVS now Ent. (RTR) Target", one current figure per COM).
+    Returns (counts {YYYYMM: {canonical: n}}, last_day {YYYYMM: day}, targets {com: target}).
+    All empty if the workbook has none of this -- optional data, never fatal."""
+    counts, last_day, targets = {}, {}, {}
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception as e:
+        print(f"  (could not read TVS data, non-fatal: {e})")
+        return counts, last_day, targets
+    per_sheet = []
+    for name in wb.sheetnames:
+        if not name.strip().upper().startswith("TVS"):
+            continue
+        rows = wb[name].iter_rows(values_only=True)
+        h = [norm_header(x) for x in (next(rows, None) or [])]
+        try:
+            fg, dt, mo, pc = (h.index(k) for k in ("funnel_group", "tm_key_date", "tm_key_month", "partner_code"))
+        except ValueError:
+            continue
+        c, n, last = {}, {}, {}
+        for r in rows:
+            mk = str(get(r, mo) or "").replace("/", "").strip()
+            if len(mk) != 6:
+                continue
+            n[mk] = n.get(mk, 0) + 1
+            d = get(r, dt)
+            day = d.day if hasattr(d, "day") else int(str(d)[-2:]) if str(d or "")[-2:].isdigit() else 0
+            last[mk] = max(last.get(mk, 0), day)
+            if str(get(r, fg) or "").strip().lower() != "login-yes":
+                continue
+            canonical = code_to_canonical.get(str(get(r, pc) or "").strip())
+            if canonical:
+                c.setdefault(mk, {})
+                c[mk][canonical] = c[mk].get(canonical, 0) + 1
+        per_sheet.append((c, n, last))
+    for mk in {k for _, n, _ in per_sheet for k in n}:
+        c, n, last = max(per_sheet, key=lambda t: t[1].get(mk, 0))
+        counts[mk] = c.get(mk, {})
+        last_day[mk] = last.get(mk, 0)
+    if "TG Final" in wb.sheetnames:
+        for r in wb["TG Final"].iter_rows(max_row=400, values_only=True):
+            if not targets and any("tvs now" in norm_header(x) and "target" in norm_header(x) for x in r):
+                col = next(i for i, x in enumerate(r) if "tvs now" in norm_header(x) and "target" in norm_header(x))
+                targets["__col"] = col
+                continue
+            col = targets.get("__col")
+            if col and col >= 1 and get(r, col - 1) and isinstance(get(r, col), (int, float)):
+                targets[str(get(r, col - 1)).strip()] = float(get(r, col))
+        targets.pop("__col", None)
+    wb.close()
+    return counts, last_day, targets
+
+
 def extract_routing_overrides(path, code_to_canonical, new_stores=None, canonical_to_group=None):
     """Reads the 'routing' workbook's own 'RTR_Route' sheet for two things the primary
     workbook doesn't have: a genuinely live per-store target for whichever month this file is
@@ -1252,7 +1311,7 @@ def build_rtr_month_tables(m):
             s.get("revGa", s["ga"]),  # GA whose revenue has been reported -- see revenue_maturity
             s.get("ap1dMM", 0), s.get("ap30dMM", 0),
         ] + (s.get("tiersMM") or [""] * 8)  # blank, not 0: a store without the split must not read as "no AP1D"
-          + [s.get("group", "")])
+          + [s.get("group", ""), s.get("tvs", "")])  # tvs blank = month without TVS data
         for day in sorted(s["daily"].keys(), key=str):
             d = s["daily"][day]
             daily_rows.append([s["code"], day, d["ga"], d["revAmt"], d["mass"], d["migrant"], d["tourist"],
@@ -1273,14 +1332,16 @@ def build_rtr_month_tables(m):
     return {
         "meta": {
             "headers": ["field", "value"],
-            "rows": [["sheetName", m["sheetName"]], ["label", m["label"]], ["rowCount", m["rowCount"]]],
+            "rows": [["sheetName", m["sheetName"]], ["label", m["label"]], ["rowCount", m["rowCount"]]]
+                    + ([["tvsDay", m["tvsDay"]]] if m.get("tvsDay") else [])
+                    + ([["tvsTargets", json.dumps(m["tvsTargets"], ensure_ascii=False)]] if m.get("tvsTargets") else []),
         },
         "stores": {
             "headers": ["code", "name", "cm", "district", "mallType", "ga", "ap1d", "ap1dAmt",
                         "ap30d", "revAmt", "mass", "migrant", "tourist", "target", "m1"]
                        + ["tier_" + l for l in TIER_LABELS]
                        + ["hasStock", "tStock", "dStock", "stock", "coverMth", "com", "revGa", "ap1dMM", "ap30dMM"]
-                       + ["tierMM_" + l for l in TIER_LABELS] + ["group"],
+                       + ["tierMM_" + l for l in TIER_LABELS] + ["group", "tvs"],
             "rows": stores_rows,
         },
         "daily": {
@@ -1481,6 +1542,9 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
             for s in m["stores"]:
                 s["m1"] = s.get("revAmt", 0)
 
+    tvs_counts, tvs_last, tvs_targets = extract_tvs(routing_path, code_to_canonical) if routing_path else ({}, {}, {})
+    # TG Final carries one current TVS target per COM: it belongs to the newest month with TVS data.
+    tvs_target_month = max(tvs_counts) if tvs_counts else None
     for m in months:
         for s in m["stores"]:
             s["com"] = canonical_to_com.get(s["code"], "")
@@ -1489,6 +1553,14 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
         mo_key = MONTH_LABEL[d["monthIndex"]].lower() if d else None
         coms_here = {s["com"] for s in m["stores"] if s["com"]}
         m["comTargets"] = {com: v for com, v in com_targets.get(mo_key, {}).items() if com in coms_here}
+        ym = f"{month_year(m, d, date.today().year)}{d['monthIndex'] + 1:02d}" if d else None
+        if ym in tvs_counts:
+            for s in m["stores"]:
+                s["tvs"] = tvs_counts[ym].get(s["code"], 0)
+            m["tvsDay"] = tvs_last.get(ym, 0)
+            if ym == tvs_target_month:
+                m["tvsTargets"] = {c: t for c, t in tvs_targets.items() if c in coms_here}
+            print(f"  {m['label']}: TVS Now {sum(tvs_counts[ym].values())} logins (data to day {m['tvsDay']})")
     if routing_target_overrides:
         for m in months:
             d = parse_sheet_date(m["sheetName"])
