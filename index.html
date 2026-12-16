@@ -2395,6 +2395,13 @@ main section:nth-child(n+6) { animation-delay: 0.15s; }
 .kpi-split-row > div + div { border-left: 1px solid var(--line); }
 .kpi-split-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-split-row b { font-size: 15px; }
+.kpi-split-row > .kpi-group-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 4px 10px; margin: -4px 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; transition: background-color .15s ease, color .15s ease; }
+.kpi-split-row > .kpi-group-btn:first-child { padding-left: 6px; }
+.kpi-split-row > .kpi-group-btn + .kpi-group-btn { border-left: 1px solid var(--line); }
+.kpi-split-row > .kpi-group-btn:hover { background: var(--accent-soft, rgba(15,118,110,.08)); color: var(--ink); }
+.kpi-split-row > .kpi-group-btn:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.kpi-split-row > .kpi-group-btn.active { background: var(--accent-soft, rgba(15,118,110,.12)); color: var(--accent-strong, var(--accent)); box-shadow: inset 0 -2px 0 var(--accent); }
+#rtrDashboard section { scroll-margin-top: 84px; }
 .sort-select[hidden] { display: none; }
 @media (min-width: 1100px) {
   #rtrKpiGrid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -6495,7 +6502,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                 "</div>" + (c.side ? "</div>" : "") +
                 (c.row
                   ? '<div class="kpi-split kpi-split-row">' +
-                    c.row.map(function (r) { return "<div><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></div>"; }).join("") +
+                    c.row.map(function (r) {
+                      return '<button type="button" class="kpi-group-btn" data-rtr-group="' + esc(r[0]) + '" title="ดูร้าน ' + esc(r[0]) + ' ในตารางร้านค้า"><span>' +
+                        esc(r[0]) + "</span><b>" + r[1] + "</b></button>";
+                    }).join("") +
                     "</div>"
                   : "") +
                 "</div>"
@@ -9217,6 +9227,11 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           sel.hidden = !rtrGroupCounts(all);
           if (sel.hidden) state.rtr.group = "";
           sel.value = state.rtr.group;
+          Array.prototype.forEach.call(document.querySelectorAll("[data-rtr-group]"), function (b) {
+            var on = b.getAttribute("data-rtr-group") === state.rtr.group;
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+          });
           var stores = rtrGroupFilter(all);
           var q = state.rtr.search.trim().toLowerCase();
           if (q)
@@ -10393,6 +10408,20 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           updateSearchClearBtn("rtrSearchInput", "rtrSearchClear");
           renderRtrTable();
           $("rtrSearchInput").focus();
+        });
+        // A group cell on the store-count card filters the store table to that group and jumps to it;
+        // clicking the active group again clears the filter.
+        $("rtrKpiGrid").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-rtr-group]");
+          if (!b) return;
+          var g = b.getAttribute("data-rtr-group");
+          state.rtr.group = state.rtr.group === g ? "" : g;
+          state.rtr.visibleCount = 20;
+          renderRtrTable();
+          if (state.rtr.group) {
+            var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+            $("rtrStoreCountHint").closest("section").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          }
         });
         $("rtrGroupSelect").addEventListener("change", function (e) {
           state.rtr.group = e.target.value;
