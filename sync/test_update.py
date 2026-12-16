@@ -158,6 +158,21 @@ class ClosedStores(unittest.TestCase):
         self.assertEqual(closed, {"72"})
 
 
+class RoutingComByPeriod(unittest.TestCase):
+    def test_newest_com_column_is_read_and_its_cm_follows_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routing.xlsx"
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "RTR_Route"
+            ws.append(["Dtac code", "True code", "Retailer Name", "Cluster", "CM", "COM (Oct-Nov)", "COM (Dec.26)", "CM", "Com. Flash Sales"])
+            ws.append(["D1", "T1", "Shop", "Pak Kret", "Old Cm", "Com Old", "Com New", "Cm New", 500])
+            wb.save(path)
+            _, to_com, to_cm = u.extract_routing_overrides(path, {"D1": "D1"}, {})
+        self.assertEqual(to_com, {"D1": "Com New"})
+        self.assertEqual(to_cm, {"D1": "Cm New"})
+
+
 class RoutingPicksNewestPeriod(unittest.TestCase):
     def test_next_quarter_wins_although_its_name_sorts_first(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -804,7 +804,9 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None, canonica
     header = rows2d[h_idx]
     idx = {norm_header(h): i for i, h in enumerate(header)}
     cluster_col = idx.get("cluster")
-    com_col = idx.get("com")
+    # Dec'26 split "COM" into "COM (Oct-Nov)" and "COM (Dec.26)": the rightmost one is the newest
+    # ("Com. Flash Sales" further right is money, not a person, so it must not match).
+    com_col = next((i for i in reversed(range(len(header))) if re.fullmatch(r"com( ?\(.*\))?", norm_header(header[i]))), None)
     cm_col = _pick_routing_cm_column(header, rows2d[h_idx + 1:], cluster_col, com_col)
     name_col = next((i for i, h in enumerate(header)
                      if h and "retailer" in str(h).lower() and "name" in str(h).lower()), None)

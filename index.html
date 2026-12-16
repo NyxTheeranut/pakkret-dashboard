@@ -2709,6 +2709,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .apx-table th.apx-grp { text-align: center; padding-bottom: 4px; }
 .apx-table thead tr + tr th:first-child { text-align: right; }
 .apx-table .apx-was { color: var(--muted); }
+.apx-table .apx-rr { font-weight: 600; color: var(--ink, #16201c); }
 .apx-table .apx-dp { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .apx-table tfoot th, .apx-table tfoot td { font-weight: 600; color: var(--ink, #16201c); border-top: 1.5px solid var(--line, rgba(22,32,28,.24)); border-bottom: none; padding-top: 9px; }
 .apx-table tfoot th { text-align: left; font-size: 13px; padding: 9px 10px 8px; }
@@ -7722,6 +7723,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           var tN = nowV.reduce(function (a, b) { return a + b; }, 0);
           var tP = prevV.reduce(function (a, b) { return a + b; }, 0);
           var hasPrev = o.hasPrev && tP > 0;
+          // RTR: ผลต่าง sits inside จำนวน, after a month-end Run rate column while the month is still running
+          var inGrp = hasPrev && o.rr != null;
+          var rrOn = inGrp && o.rr.factor > 1;
+          function rrOf(v) { return rrOn ? Math.round(v * o.rr.factor) : v; }
           var html =
             '<div class="apx-head"><span class="apx-scope">' + esc(o.scope) + "</span>" +
             (o.back ? '<button type="button" class="apx-back" data-apx-back="1">' + esc(o.back) + "</button>" : "") +
@@ -7730,7 +7735,14 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             (hasPrev ? '<div class="apx-bar-row"><span>เดือนก่อน</span><div class="apx-prev">' + apxStack(prevV, colors, "seg-stack") + "</div></div>" : "") +
             "</div>" +
             '<div class="apx-tablewrap"><table class="apx-table"><thead>' +
-            (hasPrev
+            (inGrp
+              ? '<tr><th scope="col" rowspan="2">ช่วงราคา</th><th scope="colgroup" colspan="' + (rrOn ? 4 : 3) + '" class="apx-grp">จำนวน</th>' +
+                '<th scope="colgroup" colspan="2" class="apx-grp">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
+                '<tr><th scope="col">Actual</th>' +
+                (rrOn ? '<th scope="col" title="คาดการณ์ทั้งเดือน = Actual × ' + o.rr.daysInMonth + " ÷ " + o.rr.daysElapsed + ' วัน">Run rate</th>' : "") +
+                '<th scope="col" title="' + (rrOn ? "Run rate" : "Actual") + ' − เดือนก่อน">ผลต่าง</th><th scope="col">เดือนก่อน</th>' +
+                '<th scope="col">เดือนนี้</th><th scope="col">เดือนก่อน</th></tr>'
+              : hasPrev
               ? '<tr><th scope="col" rowspan="2">ช่วงราคา</th><th scope="colgroup" colspan="2" class="apx-grp">จำนวน</th>' +
                 '<th scope="col" rowspan="2">ผลต่าง</th>' +
                 '<th scope="colgroup" colspan="2" class="apx-grp">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
@@ -7741,13 +7753,19 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               var shN = tN > 0 ? b.now / tN : 0, shP = tP > 0 ? (b.prev || 0) / tP : 0;
               return (
                 '<tr><td><i style="background:' + b.color + '"></i>' + esc(b.label) + "</td><td>" + fmt(b.now) + "</td>" +
-                (hasPrev ? '<td class="apx-was">' + fmt(b.prev || 0) + "</td><td>" + apxDiff(b.now, b.prev || 0, o.countDelta) + "</td>" : "") +
+                (inGrp
+                  ? (rrOn ? '<td class="apx-rr">' + fmt(rrOf(b.now)) + "</td>" : "") +
+                    "<td>" + apxDiff(rrOf(b.now), b.prev || 0, o.countDelta) + '</td><td class="apx-was">' + fmt(b.prev || 0) + "</td>"
+                  : hasPrev ? '<td class="apx-was">' + fmt(b.prev || 0) + "</td><td>" + apxDiff(b.now, b.prev || 0, o.countDelta) + "</td>" : "") +
                 "<td>" + pct1(shN) + "</td>" +
                 (hasPrev ? '<td class="apx-was">' + pct1(shP) + "</td><td>" + apxDelta(shN - shP) + "</td>" : "") + "</tr>"
               );
             }).join("") +
             "</tbody><tfoot><tr><th scope=\"row\">รวม</th><td>" + fmt(tN) + "</td>" +
-            (hasPrev ? '<td class="apx-was">' + fmt(tP) + "</td><td>" + apxDiff(tN, tP, o.countDelta) + "</td>" : "") +
+            (inGrp
+              ? (rrOn ? '<td class="apx-rr">' + fmt(rrOf(tN)) + "</td>" : "") +
+                "<td>" + apxDiff(rrOf(tN), tP, o.countDelta) + '</td><td class="apx-was">' + fmt(tP) + "</td>"
+              : hasPrev ? '<td class="apx-was">' + fmt(tP) + "</td><td>" + apxDiff(tN, tP, o.countDelta) + "</td>" : "") +
             "<td>100%</td>" +
             (hasPrev ? '<td class="apx-was">100%</td><td></td>' : "") +
             "</tr></tfoot></table></div>";
@@ -7830,7 +7848,14 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             host: host,
             scope: state.rtr.currentCOM ? "COM " + state.rtr.currentCOM : state.rtr.currentCM ? "CM " + state.rtr.currentCM : "ภาพรวม",
             note:
-              (prevM ? "สัดส่วนเทียบกับทั้งเดือนก่อน (pp = จุดเปอร์เซ็นต์)" : "ยังไม่มีเดือนก่อนให้เทียบ") +
+              (prevM
+                ? (function () {
+                    var p = rtrMonthPacing(rtrCurrentMonth());
+                    return p && p.daysLeft > 0
+                      ? "Run rate = คาดการณ์ทั้งเดือนจากข้อมูล " + p.daysElapsed + " วัน · ผลต่าง = Run rate − เดือนก่อน"
+                      : "สัดส่วนเทียบกับทั้งเดือนก่อน (pp = จุดเปอร์เซ็นต์)";
+                  })()
+                : "ยังไม่มีเดือนก่อนให้เทียบ") +
               (state.rtr.excludeTourist &&
               rtrCurrentStores().concat(prevM ? rtrCurrentStores(prevM) : []).some(function (s) {
                 return !s.tiersMM;
@@ -7841,6 +7866,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             onBack: function () { state.rtr.currentCM = null; state.rtr.currentCOM = null; reset(); },
             buckets: labels.map(function (l, i) { return { label: l, color: colors[i], now: nowB[i], prev: prevB ? prevB[i] : 0 }; }),
             hasPrev: !!prevB,
+            rr: (function () {
+              var p = rtrMonthPacing(rtrCurrentMonth());
+              return p ? { factor: p.daysInMonth / p.daysElapsed, daysInMonth: p.daysInMonth, daysElapsed: p.daysElapsed } : { factor: 1 };
+            })(),
             countDelta: false,
             groupTitle: byCom ? "เทียบแยกตาม COM" : "เทียบแยกตาม CM",
             groupHint: "กดที่แถวเพื่อดู AP Mix ของ" + (byCom ? " COM คนนั้น (กดซ้ำเพื่อยกเลิก)" : " CM คนนั้น แล้วแตกเป็น COM"),
