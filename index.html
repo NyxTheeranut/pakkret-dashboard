@@ -2713,6 +2713,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .apx-table thead tr + tr th:first-child { text-align: right; }
 .apx-table .apx-was { color: var(--muted); }
 .apx-table .apx-rr { font-weight: 600; color: var(--ink, #16201c); }
+.apx-foot { margin: -8px 0 18px; max-width: 72ch; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
 .apx-table .apx-dp { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .apx-table tfoot th, .apx-table tfoot td { font-weight: 600; color: var(--ink, #16201c); border-top: 1.5px solid var(--line, rgba(22,32,28,.24)); border-bottom: none; padding-top: 9px; }
 .apx-table tfoot th { text-align: left; font-size: 13px; padding: 9px 10px 8px; }
@@ -6991,7 +6992,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                 },
                 { label: "จังหวะเป้าหมาย", value: paceTxt, sub: paceSub },
                 {
-                  label: "คาดว่าจะจบเดือนที่",
+                  label: "Run rate",
                   value: landingTxt,
                   sub: landingSub,
                 },
@@ -7071,7 +7072,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                   sub: ntPace ? "ยอดจริง ÷ " + ntPace.daysElapsed + " วันที่ผ่านมา" : "ไม่มีข้อมูลรายวัน",
                 },
                 {
-                  label: "คาดว่าจะจบเดือนที่",
+                  label: "Run rate",
                   value: ntPace
                     ? fU(((actNow || 0) / ntPace.daysElapsed) * ntPace.daysInMonth)
                     : "—",
@@ -7771,7 +7772,8 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               : hasPrev ? '<td class="apx-was">' + fmt(tP) + "</td><td>" + apxDiff(tN, tP, o.countDelta) + "</td>" : "") +
             '<td class="apx-gs">100%</td>' +
             (hasPrev ? '<td class="apx-was">100%</td><td></td>' : "") +
-            "</tr></tfoot></table></div>";
+            "</tr></tfoot></table></div>" +
+            (rrOn && o.rr.foot ? '<p class="apx-foot">' + esc(o.rr.foot) + "</p>" : "");
           if (o.groups && o.groups.length > 1) {
             var top = bs.length - 1;
             html += '<div class="apx-gtitle">' + esc(o.groupTitle) + '</div><div class="apx-ghint">' + esc(o.groupHint) + '</div><div class="apx-groups">' +
@@ -7871,7 +7873,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             hasPrev: !!prevB,
             rr: (function () {
               var p = rtrMonthPacing(rtrCurrentMonth());
-              return p ? { factor: p.daysInMonth / p.daysElapsed, daysInMonth: p.daysInMonth, daysElapsed: p.daysElapsed } : { factor: 1 };
+              return p
+                ? { factor: p.daysInMonth / p.daysElapsed, daysInMonth: p.daysInMonth, daysElapsed: p.daysElapsed,
+                    foot: "Run rate ในตารางนี้นับซิมที่เปิดใช้แล้ว (AP1D) ของทุกร้าน แยกตามช่วงราคา ส่วนการ์ด Run rate ด้านบนนับ GA (ซิมที่ขาย) เฉพาะร้านที่มีเป้า เพื่อเทียบกับเป้า ตัวเลขสองที่จึงไม่เท่ากัน" }
+                : { factor: 1 };
             })(),
             countDelta: false,
             groupTitle: byCom ? "เทียบแยกตาม COM" : "เทียบแยกตาม CM",
@@ -11120,11 +11125,18 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           var colors = ["var(--accent)", "var(--warn)", "var(--alert)", "rgba(18,26,43,0.35)"];
           var avail = state.sev.monthsAvailable || [];
           var canPrev = !day && !!mk && avail.indexOf(mk) > 0;
+          // Month still running: Run rate vs the WHOLE previous month (same as RTR). Otherwise the
+          // existing like-for-like compare (same days of last month).
+          var pace = canPrev ? sevMonthPacing(mk) : null;
+          var rrOn = !!(pace && pace.daysLeft > 0);
+          var prevKey = canPrev ? avail[avail.indexOf(mk) - 1] : null;
           function sums(list, prev) {
             return keys.map(function (k) {
               var t = 0;
               list.forEach(function (s) {
-                t += prev ? sevPrevMonthMetric(s, k) || 0 : sevScopedValue(s, mk, day)[k];
+                t += prev
+                  ? (rrOn ? sevScopedValue(s, prevKey, null)[k] : sevPrevMonthMetric(s, k) || 0)
+                  : sevScopedValue(s, mk, day)[k];
               });
               return t;
             });
@@ -11146,11 +11158,19 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           renderApxPanel({
             host: $("sevApMixChart"),
             scope: state.sev.currentAe ? "COM (AE) " + state.sev.currentAe : state.sev.currentCM ? "CM " + state.sev.currentCM : "ภาพรวม",
-            note: canPrev ? "เทียบวันเดียวกันของเดือนก่อน (pp = จุดเปอร์เซ็นต์)" : "เลือกเดือนเดียวและไม่เลือกวัน เพื่อเทียบเดือนก่อน",
+            note: rrOn
+              ? "Run rate = คาดการณ์ทั้งเดือนจากข้อมูล " + pace.daysElapsed + " วัน · ผลต่าง = Run rate − เดือนก่อน (ทั้งเดือน)"
+              : canPrev ? "เทียบวันเดียวกันของเดือนก่อน (pp = จุดเปอร์เซ็นต์)" : "เลือกเดือนเดียวและไม่เลือกวัน เพื่อเทียบเดือนก่อน",
             back: state.sev.currentCM ? "กลับไปดูทุก CM" : null,
             onBack: function () { state.sev.currentCM = null; state.sev.currentAe = null; renderSevDashboard(); },
             buckets: labels.map(function (l, i) { return { label: l, color: colors[i], now: nowB[i], prev: prevB ? prevB[i] : 0 }; }),
             hasPrev: !!prevB,
+            rr: canPrev
+              ? (rrOn
+                  ? { factor: pace.daysInMonth / pace.daysElapsed, daysInMonth: pace.daysInMonth, daysElapsed: pace.daysElapsed,
+                      foot: "Run rate ในตารางนี้นับเฉพาะ GA ที่อ่านราคาจาก SIM_TYPE ได้ แยกตามช่วงราคา ส่วนการ์ด Run rate ด้านบนนับ GA ทั้งหมด ตัวเลขสองที่จึงไม่เท่ากัน" }
+                  : { factor: 1 })
+              : null,
             countDelta: true,
             groupTitle: byAe ? "เทียบแยกตาม COM (AE)" : "เทียบแยกตาม CM",
             groupHint: "กดที่แถวเพื่อดู AP Mix ของ" + (byAe ? " COM (AE) คนนั้น (กดซ้ำเพื่อยกเลิก)" : " CM คนนั้น แล้วแตกเป็น COM (AE)"),
@@ -12822,7 +12842,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             var fc = sevForecast(totGa, totTarget, pacing);
             if (fc) {
               targetCards.push({
-                label: "คาดว่าจะจบเดือนที่",
+                label: "Run rate",
                 value:
                   fmt(fc.landing) +
                   ' <span style="font-size:14px;">(' +
