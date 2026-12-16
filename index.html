@@ -2706,7 +2706,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
 .apx-tablewrap { overflow-x: auto; margin-bottom: 18px; }
 .apx-tablewrap .apx-table { margin-bottom: 0; }
 .apx-table thead th { vertical-align: bottom; }
-.apx-table th.apx-grp { text-align: center; padding-bottom: 4px; }
+.apx-table th.apx-grp { text-align: center; padding-bottom: 5px; font-weight: 600; color: var(--ink, #16201c); border-bottom: 2px solid var(--line-strong, rgba(22,32,28,.24)); }
+/* จำนวน and สัดส่วน read as two blocks: a gap in the group underline plus a divider down the table */
+.apx-table th.apx-grp { background-clip: padding-box; border-left: 10px solid transparent; border-right: 10px solid transparent; }
+.apx-table .apx-gs { border-left: 1.5px solid var(--line-strong, rgba(22,32,28,.24)); }
 .apx-table thead tr + tr th:first-child { text-align: right; }
 .apx-table .apx-was { color: var(--muted); }
 .apx-table .apx-rr { font-weight: 600; color: var(--ink, #16201c); }
@@ -7737,17 +7740,17 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             '<div class="apx-tablewrap"><table class="apx-table"><thead>' +
             (inGrp
               ? '<tr><th scope="col" rowspan="2">ช่วงราคา</th><th scope="colgroup" colspan="' + (rrOn ? 4 : 3) + '" class="apx-grp">จำนวน</th>' +
-                '<th scope="colgroup" colspan="2" class="apx-grp">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
+                '<th scope="colgroup" colspan="2" class="apx-grp apx-gs">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
                 '<tr><th scope="col">Actual</th>' +
                 (rrOn ? '<th scope="col" title="คาดการณ์ทั้งเดือน = Actual × ' + o.rr.daysInMonth + " ÷ " + o.rr.daysElapsed + ' วัน">Run rate</th>' : "") +
                 '<th scope="col">เดือนก่อน</th><th scope="col" title="' + (rrOn ? "Run rate" : "Actual") + ' − เดือนก่อน">ผลต่าง</th>' +
-                '<th scope="col">เดือนนี้</th><th scope="col">เดือนก่อน</th></tr>'
+                '<th scope="col" class="apx-gs">เดือนนี้</th><th scope="col">เดือนก่อน</th></tr>'
               : hasPrev
               ? '<tr><th scope="col" rowspan="2">ช่วงราคา</th><th scope="colgroup" colspan="2" class="apx-grp">จำนวน</th>' +
                 '<th scope="col" rowspan="2">ผลต่าง</th>' +
-                '<th scope="colgroup" colspan="2" class="apx-grp">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
-                '<tr><th scope="col">Actual</th><th scope="col">เดือนก่อน</th><th scope="col">เดือนนี้</th><th scope="col">เดือนก่อน</th></tr>'
-              : '<tr><th scope="col">ช่วงราคา</th><th scope="col">Actual</th><th scope="col">สัดส่วน</th></tr>') +
+                '<th scope="colgroup" colspan="2" class="apx-grp apx-gs">สัดส่วน</th><th scope="col" rowspan="2">เปลี่ยน</th></tr>' +
+                '<tr><th scope="col">Actual</th><th scope="col">เดือนก่อน</th><th scope="col" class="apx-gs">เดือนนี้</th><th scope="col">เดือนก่อน</th></tr>'
+              : '<tr><th scope="col">ช่วงราคา</th><th scope="col">Actual</th><th scope="col" class="apx-gs">สัดส่วน</th></tr>') +
             "</thead><tbody>" +
             bs.map(function (b) {
               var shN = tN > 0 ? b.now / tN : 0, shP = tP > 0 ? (b.prev || 0) / tP : 0;
@@ -7757,7 +7760,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                   ? (rrOn ? '<td class="apx-rr">' + fmt(rrOf(b.now)) + "</td>" : "") +
                     '<td class="apx-was">' + fmt(b.prev || 0) + "</td><td>" + apxDiff(rrOf(b.now), b.prev || 0, o.countDelta) + "</td>"
                   : hasPrev ? '<td class="apx-was">' + fmt(b.prev || 0) + "</td><td>" + apxDiff(b.now, b.prev || 0, o.countDelta) + "</td>" : "") +
-                "<td>" + pct1(shN) + "</td>" +
+                '<td class="apx-gs">' + pct1(shN) + "</td>" +
                 (hasPrev ? '<td class="apx-was">' + pct1(shP) + "</td><td>" + apxDelta(shN - shP) + "</td>" : "") + "</tr>"
               );
             }).join("") +
@@ -7766,7 +7769,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               ? (rrOn ? '<td class="apx-rr">' + fmt(rrOf(tN)) + "</td>" : "") +
                 '<td class="apx-was">' + fmt(tP) + "</td><td>" + apxDiff(rrOf(tN), tP, o.countDelta) + "</td>"
               : hasPrev ? '<td class="apx-was">' + fmt(tP) + "</td><td>" + apxDiff(tN, tP, o.countDelta) + "</td>" : "") +
-            "<td>100%</td>" +
+            '<td class="apx-gs">100%</td>' +
             (hasPrev ? '<td class="apx-was">100%</td><td></td>' : "") +
             "</tr></tfoot></table></div>";
           if (o.groups && o.groups.length > 1) {
