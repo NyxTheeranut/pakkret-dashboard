@@ -7252,7 +7252,6 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           { key: "m1", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "ap1d", label: "%AP1D" },
-          { key: "tvs", label: "TVS Now" },
           { key: "tvsRr", label: "TVS RR" },
           { key: "tvsAch", label: "%TVS (RR)" },
           { key: "achieve", label: "%Ach (RR)" },
@@ -7935,7 +7934,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
               var p = rtrMonthPacing(rtrCurrentMonth());
               return p
                 ? { factor: p.daysInMonth / p.daysElapsed, daysInMonth: p.daysInMonth, daysElapsed: p.daysElapsed,
-                    foot: "Run rate ในตารางนี้นับเฉพาะซิมที่เปิดใช้แล้ว (AP1D) แยกตามช่วงราคา ส่วนการ์ด Run rate ด้านบนนับ GA ทั้งหมดที่ขายได้ ทั้งที่เปิดใช้แล้วและยังไม่เปิดใช้ ตัวเลขสองที่จึงไม่เท่ากัน" }
+                    foot: "Run rate ในตารางนี้นับเฉพาะซิมที่เปิดใช้แล้ว (AP1D)" }
                 : { factor: 1 };
             })(),
             countDelta: false,
