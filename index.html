@@ -15644,7 +15644,7 @@ tr.clickable{cursor:pointer}
             }),
           }).then(function (r) {
             return r.json();
-          });
+          }).then(keepDeviceKey);
           // Deliberately doesn't check data.ok here -- that's scriptGetValues' job, so a
           // real answer (e.g. no_access) never gets confused with the network-level
           // failures retried below.
@@ -15698,7 +15698,7 @@ tr.clickable{cursor:pointer}
             }),
           }).then(function (r) {
             return r.json();
-          });
+          }).then(keepDeviceKey);
         }
 
         function scriptGetValuesBatchWithRetry(tabs, attempt) {
@@ -16373,51 +16373,74 @@ tr.clickable{cursor:pointer}
           });
         }
 
-        // localStorage cache, keyed off meta.updated_at -- the underlying data only changes
-        // when someone runs the publish script (a few times a day at most), so most page
-        // loads can skip re-fetching everything and just confirm nothing changed (one cheap
-        // meta read) before rendering straight from what was already parsed last time. Private
-        // per browser, never shared between viewers or devices -- exactly the kind of
-        // convenience localStorage is for, not a substitute for the Sheet itself.
-        var CLOUD_CACHE_KEY = "pakkretCloudCache";
+        // Device cache, keyed off meta.updated_at: the data only changes when someone runs the publish
+        // script, so most opens just confirm nothing changed (one cheap meta read) and render from the
+        // copy kept here. The copy is ENCRYPTED (AES-GCM) with a key the backend hands out only after a
+        // verified sign-in of a Viewers row (deviceKey_ in the Apps Script): without signing in, or for
+        // another account on the same browser, it is unreadable, and someone removed from Viewers never
+        // gets the key again. Kept in IndexedDB (binary, larger quota than localStorage).
+        var CLOUD_CACHE_KEY = "pakkretCloudCache"; // the old plain-text copy; deleted on sight
+        try { localStorage.removeItem(CLOUD_CACHE_KEY); } catch (e) {}
+        var DEVICE_KEY = null; // base64 AES-256 key from the backend, memory only
+        function keepDeviceKey(d) {
+          if (d && typeof d.deviceKey === "string") DEVICE_KEY = d.deviceKey;
+          return d;
+        }
+        function idbStore(mode) {
+          return new Promise(function (ok, no) {
+            var q = indexedDB.open("pakkret-territory", 1);
+            q.onupgradeneeded = function () { q.result.createObjectStore("kv"); };
+            q.onsuccess = function () { ok(q.result.transaction("kv", mode).objectStore("kv")); };
+            q.onerror = function () { no(q.error); };
+          });
+        }
+        function idbGet(k) {
+          return idbStore("readonly").then(function (st) {
+            return new Promise(function (ok) { var q = st.get(k); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ok(null); }; });
+          }).catch(function () { return null; });
+        }
+        function idbSet(k, v) {
+          return idbStore("readwrite").then(function (st) {
+            return new Promise(function (ok) { var q = v == null ? st.delete(k) : st.put(v, k); q.onsuccess = q.onerror = function () { ok(); }; });
+          }).catch(function () {});
+        }
+        function aesKey() {
+          var raw = Uint8Array.from(atob(DEVICE_KEY), function (c) { return c.charCodeAt(0); });
+          return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+        }
         // rtrObjs carries a real Map (cmTargetMap) -- JSON.stringify silently turns a Map
         // into "{}", so it's converted to a plain [k,v] array going in and rebuilt coming
         // back out. sevObjs has no Map anywhere, so it round-trips through JSON as-is.
         function saveCloudCache(updatedAt, rtrObjs, sevObjs) {
-          try {
-            var portableRtr = rtrObjs.map(function (m) {
-              return Object.assign({}, m, {
-                cmTargetMap: Array.from(m.cmTargetMap.entries()),
-              });
-            });
-            localStorage.setItem(
-              CLOUD_CACHE_KEY,
-              JSON.stringify({
-                updatedAt: updatedAt,
-                rtrObjs: portableRtr,
-                sevObjs: sevObjs,
-              }),
-            );
-          } catch (e) {
-            // Private browsing, storage disabled, or quota exceeded -- caching is a nice-to-
-            // have, not a requirement, so just skip it rather than fail the load over this.
-          }
+          if (!DEVICE_KEY || !window.crypto || !crypto.subtle || !window.indexedDB) return Promise.resolve();
+          var portableRtr = rtrObjs.map(function (m) {
+            return Object.assign({}, m, { cmTargetMap: Array.from(m.cmTargetMap.entries()) });
+          });
+          var text = JSON.stringify({ rtrObjs: portableRtr, sevObjs: sevObjs });
+          var iv = crypto.getRandomValues(new Uint8Array(12));
+          return aesKey()
+            .then(function (k) { return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, k, new TextEncoder().encode(text)); })
+            .then(function (ct) { return idbSet("cloud", { updatedAt: updatedAt, iv: iv, ct: ct }); })
+            .catch(function () {}); // a nice-to-have: never fail the load over it
         }
+        // resolves to {updatedAt, rtrObjs, sevObjs} or null (none, wrong account, damaged)
         function loadCloudCache() {
-          try {
-            var raw = localStorage.getItem(CLOUD_CACHE_KEY);
-            if (!raw) return null;
-            var saved = JSON.parse(raw);
-            saved.rtrObjs = (saved.rtrObjs || []).map(function (m) {
-              return Object.assign({}, m, {
-                cmTargetMap: new Map(m.cmTargetMap || []),
+          if (!DEVICE_KEY || !window.crypto || !crypto.subtle || !window.indexedDB) return Promise.resolve(null);
+          return idbGet("cloud").then(function (box) {
+            if (!box || !box.ct) return null;
+            return aesKey()
+              .then(function (k) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: box.iv }, k, box.ct); })
+              .then(function (buf) {
+                var saved = JSON.parse(new TextDecoder().decode(buf));
+                saved.updatedAt = box.updatedAt;
+                saved.rtrObjs = (saved.rtrObjs || []).map(function (m) {
+                  return Object.assign({}, m, { cmTargetMap: new Map(m.cmTargetMap || []) });
+                });
+                return saved;
               });
-            });
-            return saved;
-          } catch (e) {
-            return null;
-          }
+          }).catch(function () { return null; });
         }
+        function clearCloudCache() { return idbSet("cloud", null); }
 
         function loadFromCloud() {
           if (!VIEWER_ID_TOKEN) {
@@ -16444,6 +16467,10 @@ tr.clickable{cursor:pointer}
           visitPinged = false;
           return scriptReadTab("meta")
             .then(function (meta) {
+              return loadCloudCache().then(function (cached) { return { meta: meta, cached: cached }; });
+            })
+            .then(function (mc) {
+              var meta = mc.meta;
               // Load every month the sync retention keeps (SYNC.KEEP_MONTHS), not an
               // independent smaller number -- previously hardcoded to 3, so only half of
               // what was actually synced (and prune keeps) ever reached viewers.
@@ -16453,7 +16480,7 @@ tr.clickable{cursor:pointer}
               // Nothing published since this browser's last successful load? Skip the
               // network entirely (beyond the one cheap meta read just above) and render
               // straight from what was already parsed last time.
-              var cached = loadCloudCache();
+              var cached = mc.cached;
               if (
                 cached &&
                 cached.updatedAt &&
@@ -16616,9 +16643,10 @@ tr.clickable{cursor:pointer}
             r.addEventListener("click", function () {
               VIEWER_ID_TOKEN = null;
               try {
-                localStorage.removeItem(CLOUD_CACHE_KEY);
                 localStorage.removeItem(RETURNING_KEY);
               } catch (e) {}
+              DEVICE_KEY = null;
+              clearCloudCache();
               if (window.google && google.accounts && google.accounts.id)
                 google.accounts.id.disableAutoSelect();
               ["rtr", "sev"].forEach(function (x) {
@@ -16719,6 +16747,9 @@ tr.clickable{cursor:pointer}
               auto_select: true,
               cancel_on_tap_outside: false,
               use_fedcm_for_prompt: true,
+              // the button also signs in through the browser's FedCM, so a first sign-in by button
+              // already makes this browser a "returning account" that the prompt can sign in silently
+              use_fedcm_for_button: true,
             });
             var el = $("gsiButton");
             if (el)

@@ -54,6 +54,16 @@
  * instead of once per tab -- see its own comment for why (Apps Script's
  * simultaneous-execution quota, not extra security).
  *
+ * ── Speed and the device copy ─────────────────────────────────────────────
+ * Verified tokens (5 min, never past their expiry) and the Viewers list (60 s) are cached, and every
+ * readable tab is read from the Sheet once per data version, then served from CacheService (6 h).
+ * publishTerritory bumps DATA_VERSION after writing, under the same script lock readers take on a
+ * cache miss, so nobody reads or caches a half-written tab. A manual edit to a data tab in the Sheet
+ * is NOT seen until the next publish (or 6 h): publish through update_territory_sheet.py.
+ * Every read also returns deviceKey_(email): the page encrypts its local copy with it, so the copy
+ * is unreadable without a signed-in Viewers account. Script property DEVICE_KEY_SECRET is created on
+ * first use; deleting it makes every stored copy unreadable (they are simply downloaded again).
+ *
  * ── Auth (publishing) ──────────────────────────────────────────────────────
  * publishTerritory and getSyncData aren't a person signing in -- they're
  * update_territory_sheet.py on the admin's own machine -- so neither can go
@@ -141,7 +151,7 @@ function doPost(e) {
 
 // Only messages we wrote for the caller go back as-is; anything else (Apps Script / Sheets internals,
 // quota names, "script property is not set") is logged for the owner and answered with a generic code.
-var CALLER_ERROR_RE = /^(forbidden|not_signed_in|no_access)/;
+var CALLER_ERROR_RE = /^(forbidden|not_signed_in|no_access|busy|bad_request)/;
 function errorResponse_(err) {
   var msg = String((err && err.message) || err);
   if (CALLER_ERROR_RE.test(msg)) return jsonResponse_({ ok: false, error: msg });
@@ -187,6 +197,21 @@ function isPublishableTab_(name) {
 }
 
 function publishTerritory_(payload) {
+  // Readers that miss the cache take the same lock before reading tabs (readTabsCached_), so nobody
+  // reads (or caches) a tab while it is half rewritten. The data version is bumped last: until then
+  // every reader keeps getting the previous, complete version from the cache.
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(120000)) throw new Error("busy: another publish is running");
+  try {
+    var out = publishTerritoryLocked_(payload);
+    PropertiesService.getScriptProperties().setProperty("DATA_VERSION", String(Date.now()));
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function publishTerritoryLocked_(payload) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var tables = payload.tables || {};
   Object.keys(tables)
@@ -276,8 +301,26 @@ function getSyncData_() {
 
 // Verifies the ID token directly against Google (not just trusting the client) and
 // checks it was issued for THIS app specifically, via the audience claim.
+var TOKEN_CACHE_SECONDS = 300;
 function verifyIdToken_(idToken) {
-  if (!idToken) return null;
+  if (!idToken || typeof idToken !== "string" || idToken.length > 4096) return null;
+  var cache = CacheService.getScriptCache();
+  var ck = "tok:" + sha256_(idToken);
+  var hit = cache.get(ck);
+  if (hit) return hit;
+  var v = verifyIdTokenRemote_(idToken);
+  if (!v) return null;
+  // remembered at most 5 minutes and never past the token's own expiry
+  var ttl = Math.min(TOKEN_CACHE_SECONDS, Math.floor((v.exp * 1000 - Date.now()) / 1000));
+  if (ttl > 5) cache.put(ck, v.email, ttl);
+  return v.email;
+}
+
+function sha256_(text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
+}
+
+function verifyIdTokenRemote_(idToken) {
   var resp = UrlFetchApp.fetch(
     "https://oauth2.googleapis.com/tokeninfo?id_token=" +
       encodeURIComponent(idToken),
@@ -293,7 +336,7 @@ function verifyIdToken_(idToken) {
     );
   if (data.aud !== expectedClientId) return null;
   if (!data.email || data.email_verified !== "true") return null;
-  return data.email;
+  return { email: data.email, exp: Number(data.exp) || 0 };
 }
 
 // Looks up whether a verified email is on the allowlist. Creates the Viewers tab
@@ -308,12 +351,92 @@ function lookupViewer_(email) {
     sheet.setFrozenRows(1);
     return false; // just created -- nothing real to match against yet
   }
-  var data = sheet.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) {
-    if (String(data[i][0]).trim().toLowerCase() === email.toLowerCase())
-      return true;
+  var cache = CacheService.getScriptCache();
+  var list = cache.get("viewers");
+  if (list == null) {
+    list = "\n" + sheet.getRange(1, 1, Math.max(sheet.getLastRow(), 1), 1).getValues()
+      .slice(1)
+      .map(function (r) { return String(r[0]).trim().toLowerCase(); })
+      .filter(String)
+      .join("\n") + "\n";
+    if (list.length < 90000) cache.put("viewers", list, 60); // a Viewers edit takes effect within a minute
   }
-  return false;
+  return list.indexOf("\n" + String(email).trim().toLowerCase() + "\n") !== -1;
+}
+
+// ---------- device key ----------
+// The page keeps the last data on the device encrypted (AES-GCM) with this key. It is handed out only
+// after a verified sign-in of a Viewers row, and differs per person, so the stored copy is unreadable
+// without signing in, and another account on the same browser cannot read it. Removing someone from
+// Viewers means they never get the key again.
+function deviceKey_(email) {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty("DEVICE_KEY_SECRET");
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty("DEVICE_KEY_SECRET", secret);
+  }
+  var mac = Utilities.computeHmacSha256Signature(String(email).toLowerCase(), secret);
+  return Utilities.base64Encode(mac); // 32 bytes = an AES-256 key
+}
+
+// ---------- tab cache ----------
+// Tabs are read from the Sheet once per data version and then served from CacheService (6 h, the
+// maximum), so after a publish only the first viewer waits for the Sheet. Cache keys carry
+// DATA_VERSION, which publishTerritory_ bumps after writing: old entries are simply never asked for
+// again. Values over CacheService's 100 KB limit are split into parts.
+var TAB_CACHE_SECONDS = 21600;
+var PART_CHARS = 90000;
+function dataVersion_() {
+  return PropertiesService.getScriptProperties().getProperty("DATA_VERSION") || "0";
+}
+function cacheGetJson_(cache, key) {
+  var head = cache.get(key);
+  if (head == null) return null;
+  var n = Number(head);
+  if (!(n > 0)) return null;
+  var names = [];
+  for (var i = 0; i < n; i++) names.push(key + "#" + i);
+  var got = cache.getAll(names), text = "";
+  for (var j = 0; j < n; j++) {
+    if (got[names[j]] == null) return null; // a part was evicted: treat as a miss
+    text += got[names[j]];
+  }
+  return JSON.parse(text);
+}
+function cachePutJson_(cache, key, value) {
+  var text = JSON.stringify(value), parts = {}, n = Math.ceil(text.length / PART_CHARS) || 1;
+  for (var i = 0; i < n; i++) parts[key + "#" + i] = text.slice(i * PART_CHARS, (i + 1) * PART_CHARS);
+  try {
+    cache.putAll(parts, TAB_CACHE_SECONDS);
+    cache.put(key, String(n), TAB_CACHE_SECONDS);
+  } catch (e) {
+    // too big for the cache in total: serve it uncached, nothing breaks
+  }
+}
+// {tab: values | null (missing)} for readable tab names, cache first
+function readTabsCached_(tabs) {
+  var cache = CacheService.getScriptCache(), ver = dataVersion_(), out = {}, miss = [];
+  tabs.forEach(function (tab) {
+    var v = cacheGetJson_(cache, "tab:" + ver + ":" + tab);
+    if (v) out[tab] = v; else miss.push(tab);
+  });
+  if (!miss.length) return out;
+  // wait for a running publish to finish, so a half-written tab is never read or cached
+  var lock = LockService.getScriptLock();
+  var locked = lock.tryLock(60000);
+  try {
+    var ver2 = dataVersion_(), ss = SpreadsheetApp.getActiveSpreadsheet();
+    miss.forEach(function (tab) {
+      var sheet = ss.getSheetByName(tab);
+      var values = sheet ? sheet.getDataRange().getValues() : null;
+      out[tab] = values;
+      if (values && locked) cachePutJson_(cache, "tab:" + ver2 + ":" + tab, values);
+    });
+  } finally {
+    if (locked) lock.releaseLock();
+  }
+  return out;
 }
 
 // The person's own team: names in column C of their Viewers row (their CM / COM / AE names, comma or / separated).
@@ -622,9 +745,9 @@ function getValuesForViewer_(idToken, tab) {
     };
   }
   if (!tab || !isReadableTab_(tab)) return { ok: false, error: "no_such_tab" };
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tab);
-  if (!sheet) return { ok: false, error: "no_such_tab" };
-  return { ok: true, values: sheet.getDataRange().getValues() };
+  var values = readTabsCached_([tab])[tab];
+  if (!values) return { ok: false, error: "no_such_tab" };
+  return { ok: true, values: values, deviceKey: deviceKey_(email) };
 }
 
 // ---------- getValuesBatch: same viewer auth as getValues, but for MULTIPLE tabs ----------
@@ -653,21 +776,17 @@ function getValuesBatchForViewer_(idToken, tabs) {
         ") ยังไม่ได้รับสิทธิ์ดูข้อมูล -- แจ้งผู้ดูแลให้เพิ่มอีเมลนี้ในแท็บ Viewers",
     };
   }
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var result = {};
-  (tabs || []).forEach(function (tab) {
-    if (!tab || !isReadableTab_(tab)) {
-      result[tab] = { ok: false, error: "no_such_tab" };
-      return;
-    }
-    var sheet = ss.getSheetByName(tab);
-    if (!sheet) {
-      result[tab] = { ok: false, error: "no_such_tab" };
-      return;
-    }
-    result[tab] = { ok: true, values: sheet.getDataRange().getValues() };
+  if (!Array.isArray(tabs) || tabs.length > 200) return { ok: false, error: "bad_request" };
+  var result = {}, wanted = [];
+  tabs.forEach(function (tab) {
+    if (typeof tab === "string" && isReadableTab_(tab)) wanted.push(tab);
+    else result[tab] = { ok: false, error: "no_such_tab" };
   });
-  return { ok: true, tabs: result };
+  var got = readTabsCached_(wanted);
+  wanted.forEach(function (tab) {
+    result[tab] = got[tab] ? { ok: true, values: got[tab] } : { ok: false, error: "no_such_tab" };
+  });
+  return { ok: true, tabs: result, deviceKey: deviceKey_(email) };
 }
 
 // Being on the Viewers allowlist only proves WHO someone is, not that every tab in the
