@@ -3028,21 +3028,36 @@ tr.clickable{cursor:pointer}
 :is(#perfKpiGrid,#sevKpiGrid) .kpi-half .kpi-split > div{white-space:nowrap;gap:8px}
 :is(#perfKpiGrid,#sevKpiGrid) .kpi-half .kpi-split span{font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
-/* month picker copied into the top bar, left of the RTR / 7-11 tabs, once the page's own month row scrolls away */
-.tb-month{position:fixed;top:10px;z-index:46;display:none}
-@media (min-width:981px){ .tb-month{display:block} }
+/* month picker copied into the top bar once the page's own month row scrolls away.
+   Desktop: left of the RTR / 7-11 tabs. Phone / tablet: first item of the sticky CM row.
+   ‹ › step one month (the most common move: compare with the month before); the middle opens the full list. */
+.tb-month{position:fixed;top:10px;z-index:46}
 .tb-month[hidden]{display:none!important}
-.tb-month-btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 14px 0 16px;border-radius:11px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink);font:600 14px var(--font-ui);cursor:pointer;white-space:nowrap;
+.tb-month-grp{display:inline-flex;align-items:stretch;height:46px;border-radius:11px;border:1px solid var(--line);background:var(--paper);
   opacity:0;transform:translateX(10px);transition:opacity .18s ease,transform .18s ease,border-color .2s ease}
-.tb-month.in .tb-month-btn{opacity:1;transform:none;transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .36s cubic-bezier(.2,.8,.2,1),border-color .2s ease}
-.tb-month-btn:hover{border-color:var(--line-strong)}
-.tb-month-btn:active{transform:scale(.97)}
-.tb-month-btn small{font-weight:500;color:var(--muted);font-size:12px}
-.tb-month-btn .chev{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);
-  transition:transform .25s cubic-bezier(.2,.8,.2,1);opacity:.7}
+.tb-month.in .tb-month-grp{opacity:1;transform:none;transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .36s cubic-bezier(.2,.8,.2,1),border-color .2s ease}
+.tb-month-grp:hover{border-color:var(--line-strong)}
+.tb-step{width:32px;border:0;background:transparent;color:var(--ink);cursor:pointer;display:grid;place-items:center;border-radius:10px}
+.tb-step::before{content:"";width:7px;height:7px;border-left:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateX(2px) rotate(45deg)}
+.tb-step.next::before{transform:translateX(-2px) rotate(-135deg)}
+.tb-step:hover:not(:disabled){background:var(--row-hover)}
+.tb-step:active:not(:disabled){transform:scale(.92)}
+.tb-step:disabled{opacity:.28;cursor:default}
+.tb-month-btn{display:inline-flex;align-items:center;gap:8px;padding:0 8px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);
+  background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap;text-align:left}
+.tb-month-btn:hover{background:var(--row-hover)}
+.tb-m-txt{display:flex;flex-direction:column;line-height:1.15}
+.tb-m-cur{font:600 14px var(--font-ui)}
+.tb-m-fresh{font:500 12px var(--font-ui);color:var(--muted)}
+.tb-m-fresh.live{color:var(--accent)}
+.tb-month-btn .chev{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);
+  transition:transform .25s cubic-bezier(.2,.8,.2,1);opacity:.6}
 .tb-month-btn[aria-expanded="true"] .chev{transform:translateY(2px) rotate(-135deg)}
-.tb-month-pop{position:absolute;top:calc(100% + 8px);right:0;min-width:180px;max-height:min(60vh,420px);overflow:auto;padding:6px;
+.tb-m-cur.flip{animation:tbm-flip .32s cubic-bezier(.2,.8,.2,1)}
+.tb-m-cur.flip.back{animation-name:tbm-flip-back}
+@keyframes tbm-flip{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+@keyframes tbm-flip-back{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.tb-month-pop{position:absolute;top:calc(100% + 8px);right:0;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;z-index:60;
   background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 16px 40px -18px rgba(0,0,0,.35);
   transform-origin:top right;animation:tbm-in .22s cubic-bezier(.2,.8,.2,1)}
 .tb-month-pop[hidden]{display:none}
@@ -3051,15 +3066,27 @@ tr.clickable{cursor:pointer}
   background:transparent;color:var(--ink);font:500 14px var(--font-ui);cursor:pointer;text-align:left}
 .tb-month-pop button:hover{background:var(--row-hover)}
 .tb-month-pop button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.tb-month-pop button small{font-size:12px;opacity:.7}
 /* the CM chips on the right stop short of the centred tabs (they scroll sideways instead) */
 @media (min-width:981px){ .topbar-cms{max-width:calc(50vw - 236px)!important} }
-/* narrow desktops: make room so the month button never sits on the title */
-@media (max-width:1179px){
-  .tb-month-btn small{display:none}
-  body.tbm-on .brand > div{max-width:170px;min-width:0}
+/* narrow desktops: make room so the month control never sits on the title */
+@media (min-width:981px) and (max-width:1179px){
+  body.tbm-on .brand > div{max-width:150px;min-width:0}
   body.tbm-on .brand :is(h1,.sub){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
-@media (prefers-reduced-motion:reduce){ .tb-month-btn,.tb-month.in .tb-month-btn{transform:none;transition:opacity .12s linear} .tb-month-pop{animation:none} }
+/* phone / tablet: sits in the top bar flow, first in the CM row */
+@media (max-width:980px){
+  .tb-month{position:static;flex:none;margin-left:auto}
+  body.tbm-on .topbar-cms{margin-left:6px!important}
+  .tb-month-grp{height:36px;border-radius:8px}
+  .tb-step{width:30px}
+  .tb-m-fresh{display:none}
+  .tb-month-pop{left:0;right:auto;transform-origin:top left}
+  body.tbm-on .topbar-cms{flex:1 1 0!important;min-width:0}
+}
+@media (max-width:560px){ .tb-month{order:3;margin-left:0} body.tbm-on .topbar-cms{flex-basis:0!important;margin-left:6px!important} }
+@media (pointer:coarse){ .tb-step{width:40px} .tb-month-grp{height:40px} }
+@media (prefers-reduced-motion:reduce){ .tb-month-grp,.tb-month.in .tb-month-grp{transform:none;transition:opacity .12s linear} .tb-month-pop,.tb-m-cur.flip{animation:none} }
 
 /* fix 6: long explainers stop at two lines, tap to read the rest */
 .kpi-card .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
@@ -16943,40 +16970,84 @@ h1,h2,h3,.display{font-family:var(--font-display)}
   addEventListener("resize", function(){ clearTimeout(eqT); eqT = setTimeout(eqSplits, 100); });
 
 
-  // month picker in the top bar: the button shows the selected month, the list clicks the real
-  // month pill, so every month-change path stays the page's own.
+  // month picker in the top bar: every action clicks the page's own month pill, so all
+  // month-change logic stays in one place.
   (function(){
     var top = document.querySelector(".topbar"), tabs = document.querySelector(".top-tabs");
     if (!top || !tabs) return;
+    var MONTH = /^[A-Z][a-z]{2} \d{4}$/;
     var wrap = document.createElement("div"); wrap.className = "tb-month"; wrap.hidden = true;
-    wrap.innerHTML = '<button type="button" class="tb-month-btn" aria-haspopup="true" aria-expanded="false"><small>เดือน</small><span class="tb-m-cur"></span><i class="chev" aria-hidden="true"></i></button>' +
-                     '<div class="tb-month-pop" role="group" aria-label="เลือกเดือน" hidden></div>';
-    document.body.appendChild(wrap);
-    var btn = wrap.firstChild, pop = wrap.lastChild, cur = btn.querySelector(".tb-m-cur");
-    var src = null, shown = false, hideT, q = false;
+    wrap.innerHTML =
+      '<div class="tb-month-grp" role="group" aria-label="เดือน">' +
+        '<button type="button" class="tb-step prev" aria-label="เดือนก่อนหน้า"></button>' +
+        '<button type="button" class="tb-month-btn" aria-haspopup="true" aria-expanded="false">' +
+          '<span class="tb-m-txt"><span class="tb-m-cur"></span><span class="tb-m-fresh"></span></span><i class="chev" aria-hidden="true"></i></button>' +
+        '<button type="button" class="tb-step next" aria-label="เดือนถัดไป"></button>' +
+      '</div><div class="tb-month-pop" role="group" aria-label="เลือกเดือน" hidden></div>';
+    var btn = wrap.querySelector(".tb-month-btn"), pop = wrap.querySelector(".tb-month-pop");
+    var prevB = wrap.querySelector(".prev"), nextB = wrap.querySelector(".next");
+    var cur = wrap.querySelector(".tb-m-cur"), fresh = wrap.querySelector(".tb-m-fresh");
+    var src = null, shown = false, hideT, q = false, lastLabel = "", dir = 0;
+    var mobile = function(){ return innerWidth <= 980; };
+    function mount(){
+      if (mobile()) { var cms = document.getElementById("topbarCms"); if (wrap.parentNode !== top || wrap.nextSibling !== cms) top.insertBefore(wrap, cms); }
+      else if (wrap.parentNode !== document.body) document.body.appendChild(wrap);
+    }
     function source(){
       var ids = ["rtrMonthPills", "sevMonthPills"];
       for (var i = 0; i < ids.length; i++){ var el = document.getElementById(ids[i]); if (el && el.offsetParent && el.querySelector("button")) return el; }
       return null;
     }
     function pills(){ return src ? [].slice.call(src.querySelectorAll("button")) : []; }
+    function months(){ return pills().filter(function(p){ return MONTH.test(p.textContent.trim()); }); }
     function isOn(b){ return b.classList.contains("active") || b.getAttribute("aria-pressed") === "true"; }
-    function sync(){
-      var on = pills().filter(isOn)[0];
-      cur.textContent = on ? on.textContent.trim() : "";
-      btn.setAttribute("aria-label", "เลือกเดือน ตอนนี้ " + cur.textContent);
+    // "ข้อมูลถึงวันที่ 15 (Dec 2026)" sits above the page's month row; read it from there
+    function dataTo(){
+      var box = src && (src.closest('[id^="panel"]') || src.closest("section") || src.parentElement), m = box && box.textContent.match(/ข้อมูลถึงวันที่ (\d+) \(([A-Z][a-z]{2} \d{4})\)/);
+      return m ? {day: m[1], label: m[2]} : null;
     }
+    function sync(){
+      var all = pills(), ms = months(), on = all.filter(isOn)[0], label = on ? on.textContent.trim() : "";
+      var i = ms.indexOf(on);
+      prevB.disabled = i <= 0; nextB.disabled = i < 0 || i >= ms.length - 1;
+      prevB.title = i > 0 ? ms[i - 1].textContent.trim() : ""; nextB.title = i >= 0 && i < ms.length - 1 ? ms[i + 1].textContent.trim() : "";
+      var d = dataTo(), live = d && d.label === label;
+      fresh.textContent = !MONTH.test(label) ? "" : live ? "ถึงวันที่ " + d.day : "ครบเดือน";
+      fresh.classList.toggle("live", !!live);
+      if (label !== lastLabel) {
+        cur.textContent = mobile() && MONTH.test(label) ? label.slice(0, 3) : label;
+        if (lastLabel && dir) { cur.classList.remove("flip", "back"); void cur.offsetWidth; cur.classList.add("flip"); if (dir < 0) cur.classList.add("back"); }
+        lastLabel = label; dir = 0;
+      }
+      btn.setAttribute("aria-label", "เลือกเดือน ตอนนี้ " + label + (fresh.textContent ? " " + fresh.textContent : ""));
+    }
+    function step(n){
+      var ms = months(), i = ms.indexOf(pills().filter(isOn)[0]), t = ms[i + n];
+      if (i < 0 || !t) return;
+      dir = n; close(); t.click();
+    }
+    prevB.addEventListener("click", function(){ step(-1); });
+    nextB.addEventListener("click", function(){ step(1); });
+    wrap.addEventListener("keydown", function(e){
+      if (!pop.hidden) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    });
     function place(){
+      if (mobile()) { wrap.style.right = wrap.style.top = ""; return; }
       var r = tabs.getBoundingClientRect();
       wrap.style.right = Math.round(innerWidth - r.left + 10) + "px";
       wrap.style.top = Math.round(r.top) + "px";
-      btn.style.height = Math.round(r.height) + "px";
+      wrap.querySelector(".tb-month-grp").style.height = Math.round(r.height) + "px";
     }
     function close(){ pop.hidden = true; btn.setAttribute("aria-expanded", "false"); }
     function open(){
+      var d = dataTo();
       pop.innerHTML = "";
       pills().forEach(function(p){
-        var b = document.createElement("button"); b.type = "button"; b.textContent = p.textContent.trim();
+        var t = p.textContent.trim(), b = document.createElement("button"); b.type = "button";
+        b.innerHTML = "<span></span>" + (d && d.label === t ? "<small>ถึงวันที่ " + d.day + "</small>" : "");
+        b.firstChild.textContent = t;
         b.setAttribute("aria-pressed", isOn(p) ? "true" : "false");
         b.addEventListener("click", function(){ close(); p.click(); });
         pop.appendChild(b);
@@ -16988,10 +17059,10 @@ h1,h2,h3,.display{font-family:var(--font-display)}
     document.addEventListener("click", function(e){ if (!wrap.contains(e.target)) close(); });
     document.addEventListener("keydown", function(e){ if (e.key === "Escape" && !pop.hidden){ close(); btn.focus(); } });
     function update(){
-      q = false;
-      var s = source(); if (s !== src) { src = s; close(); }
+      q = false; mount();
+      var s = source(); if (s !== src) { src = s; close(); lastLabel = ""; }
       sync();
-      var show = !!src && src.getBoundingClientRect().bottom <= top.getBoundingClientRect().bottom && getComputedStyle(tabs).position === "fixed";
+      var show = !!src && src.getBoundingClientRect().bottom <= top.getBoundingClientRect().bottom;
       if (show === shown) return;
       shown = show; clearTimeout(hideT);
       document.body.classList.toggle("tbm-on", show);
@@ -17000,8 +17071,10 @@ h1,h2,h3,.display{font-family:var(--font-display)}
     }
     function queue(){ if (!q){ q = true; requestAnimationFrame(update); } }
     addEventListener("scroll", queue, {passive: true});
-    addEventListener("resize", function(){ place(); queue(); });
-    new MutationObserver(queue).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class", "aria-pressed"]});
+    addEventListener("resize", function(){ lastLabel = ""; mount(); place(); queue(); });
+    new MutationObserver(function(recs){
+      for (var i = 0; i < recs.length; i++) if (!wrap.contains(recs[i].target)) { queue(); return; }
+    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class", "aria-pressed"]});
     queue();
   })();
 
