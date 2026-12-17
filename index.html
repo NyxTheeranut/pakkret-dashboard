@@ -14,11 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <!-- Google sign-in for viewers (see onViewerSignIn). -->
@@ -2904,6 +2900,224 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
   .insight-list li.ins-head .n { display: none; }
 }
 </style>
+
+<style id="anti-ui-slop">
+/* Design contract (Operate): the reader is a CM / sales head asking one thing, "are we on
+   track this month, and who needs help". One type family with tabular figures, one accent,
+   status colour only on text + a small dot, flat hairline surfaces, dense scannable tables. */
+:root{
+  --ink:#141a17; --muted:#5f6b66; --faint:#8a948f;
+  --paper:#f6f6f3; --panel:#ffffff; --line:#e4e6e1; --line-strong:#cfd3cc;
+  --accent:#0f6e64; --accent-soft:#e6f1ee;
+  --on-ink:#ffffff; --row-hover:#fafaf8;
+  --good:#1d7a4d; --mid:#a86b00; --bad:#c0392b;
+  --alert:var(--bad); --warn:var(--mid);
+  --font-ui:"IBM Plex Sans Thai",system-ui,sans-serif;
+  --font-display:var(--font-ui); --font-num:var(--font-ui);
+}
+html,body{background:var(--paper)!important;background-image:none!important;color:var(--ink);font-family:var(--font-ui)!important}
+body *{font-family:var(--font-ui)!important}
+body{font-variant-numeric:tabular-nums}
+.ic-refresh,.ic-gear,.ic-cloud,.ic-bug,.ic-doc{font-family:inherit}
+
+/* top bar: light, quiet, the tab switch is the only control in it */
+.topbar{background:var(--panel)!important;color:var(--ink)!important;border-bottom:1px solid var(--line);box-shadow:none!important}
+.topbar h1{color:var(--ink)!important;font-size:16px!important;font-weight:600!important}
+.topbar .sub{color:var(--muted)!important}
+.top-tabs{background:var(--paper)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+.top-tab{color:var(--muted)!important}
+.top-tab.active{color:var(--ink)!important}
+.tab-ind{background:var(--panel)!important;box-shadow:0 0 0 1px var(--line-strong)!important}
+.topbar-cm{color:var(--muted)!important;background:transparent!important;border:1px solid var(--line)!important}
+.topbar-cm.active{color:var(--on-ink)!important;background:var(--ink)!important;border-color:var(--ink)!important}
+
+/* boxes (cards, grids, radius, shadows) keep the original card styling */
+
+/* headings: one scale */
+h2{font-size:20px!important;font-weight:600!important;letter-spacing:0!important}
+h3,h4{font-weight:600!important;letter-spacing:0!important}
+.hint,.sub,.kpi-sub,p.muted{color:var(--muted)!important}
+
+/* big numbers: UI face, tabular, no mono spacing */
+.kpi-value,.kpi-card .value,.big,.num,.num-cell,td,th{font-variant-numeric:tabular-nums;letter-spacing:0!important}
+.kpi-value,.kpi-card .value{font-weight:600!important;letter-spacing:-0.01em!important}
+
+/* month + view pickers: compact, one row, scrolls instead of wrapping */
+#rtrMonthPills,#sevMonthPills,.month-pills{display:flex!important;flex-wrap:nowrap!important;gap:2px!important;overflow-x:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);padding:3px;width:max-content;max-width:100%}
+#rtrMonthPills button,#sevMonthPills button,.month-pills button{border:0!important;background:transparent!important;box-shadow:none!important;
+  padding:6px 12px!important;border-radius:6px!important;font-weight:500;color:var(--muted)!important;white-space:nowrap}
+#rtrMonthPills button.active,#sevMonthPills button.active,.month-pills button.active,
+#rtrMonthPills button[aria-pressed=true],#sevMonthPills button[aria-pressed=true]{background:var(--ink)!important;color:var(--on-ink)!important}
+
+/* status text replacing the colour pills */
+.pq{font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.pq::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.pq-good{color:var(--good)} .pq-mid{color:var(--mid)} .pq-bad{color:var(--bad)} .pq-flat{color:var(--muted)}
+.pq-flat::before{opacity:.5}
+.pq.pct-badge-lg{font-size:28px;gap:10px}.pq.pct-badge-lg::before{width:10px;height:10px}
+.pct-badge-muted{background:none!important;color:var(--faint)!important}
+
+/* tables: dense rows, names never wrap, sticky header, numbers right */
+table{border-collapse:separate;border-spacing:0}
+th{background:var(--panel)!important;font-weight:600!important;color:var(--muted)!important;
+  font-size:12px!important;text-transform:none!important;letter-spacing:0!important;border-bottom:1px solid var(--line-strong)!important;white-space:nowrap}
+td{border-bottom:1px solid var(--line)!important}
+tbody tr:hover td{background:var(--row-hover)}
+td:first-child,td:last-child{white-space:nowrap}
+div:has(> table){overflow-x:auto}
+/* desktop: wide tables fit the page instead of scrolling sideways */
+@media (min-width:1024px){
+  .table-scroll-box{overflow-x:visible!important}
+  .table-scroll-box table{width:100%!important;min-width:0!important}
+  .table-scroll-box th{white-space:normal!important;line-height:1.25;vertical-align:bottom}
+  .table-scroll-box th,.table-scroll-box td{padding-left:9px!important;padding-right:9px!important}
+  .table-scroll-box td:last-child{white-space:normal!important;word-break:keep-all;overflow-wrap:normal}
+  .table-scroll-box::before,.table-scroll-box::after{display:none!important}
+  .table-scroll-box{-webkit-mask-image:none!important;mask-image:none!important;background:transparent!important;scrollbar-width:thin}
+}
+@media (min-width:1024px) and (max-width:1279px){.table-scroll-box table{font-size:12.5px}.table-scroll-box th,.table-scroll-box td{padding-left:5px!important;padding-right:5px!important}.table-scroll-box td:first-child{white-space:normal!important}}
+.drilldown{box-shadow:none!important;border-left:1px solid var(--line)}
+tr.clickable{cursor:pointer}
+#comLeaderboardWrap,#sevCmLeaderboardWrap{overflow-x:auto}
+
+/* focus is always visible */
+:focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<style id="anti-ui-slop-r2">
+/* segment colours: Tourist / Migrant no longer reuse the bad / mid status colours (fix 4) */
+:root{ --seg-mass:var(--accent); --seg-migrant:#c49a3c; --seg-tourist:#6e86a6; }
+.trend-bar-seg .seg-t,.seg-tourist{background:var(--seg-tourist)!important}
+.trend-bar-seg .seg-g,.seg-migrant{background:var(--seg-migrant)!important}
+.seg-tick[data-seg="tourist"].on{border-color:var(--seg-tourist)!important}
+.seg-tick[data-seg="tourist"] .box{color:var(--seg-tourist)!important}
+.seg-tick[data-seg="migrant"].on{border-color:var(--seg-migrant)!important}
+.seg-tick[data-seg="migrant"] .box{color:var(--seg-migrant)!important}
+
+/* fix 1: nothing under 12px */
+[style*="font-size:11px"],[style*="font-size: 11px"]{font-size:12.5px!important}
+.aq-chip,.trend-val,.trend-axis span,.ins-head .n,.c.c-num,.c.c-pct,.c.c-ae{font-size:12px!important}
+@media (max-width:600px){ .trend-axis span{font-size:11px!important;letter-spacing:-0.02em} .trend-axis .wk{display:none} }
+
+/* fix 2: tap targets: 32px on desktop, 40px on touch screens */
+.pill.small,.insight-export-btn,.wow-btn,.seg-tick{min-height:32px}
+.aq-link{display:inline-block;padding:6px 0}
+@media (pointer:coarse){ .pill.small,.insight-export-btn,.wow-btn,.seg-tick,.kpi-group-btn,.top-tab,.topbar-cm{min-height:40px} }
+
+/* fix 3: the target band answers "will we make it" first: %Ach (RR) and Run rate lead, the rest steps back */
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-card .value{font-size:24px!important}
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-half:last-child .pq{font-size:clamp(26px,2.5vw,40px)!important}
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-half:last-child .pq::before{width:10px;height:10px}
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-half:first-child .pq{font-size:24px!important}
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-card:nth-child(5) .value{font-size:clamp(28px,2.6vw,40px)!important;line-height:1.1}
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-card:nth-child(5) .label,
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-half:last-child .label{color:var(--ink)!important;font-weight:600}
+
+/* the dashed split rows sit on one line across Target / Actual / %Ach / %Ach (RR), whatever the number size above */
+:is(#perfKpiGrid,#sevKpiGrid) .kpi-card{display:flex;flex-direction:column}
+:is(#perfKpiGrid,#sevKpiGrid) .kpi-dual .kpi-halves{flex:1;align-items:stretch}
+:is(#perfKpiGrid,#sevKpiGrid) .kpi-half{display:flex;flex-direction:column}
+:is(#perfKpiGrid,#sevKpiGrid) :is(.kpi-card,.kpi-half) > .kpi-split{margin-top:auto}
+/* "Mass + Migrant" can wrap inside the narrow %Ach halves; equal-height split blocks keep the dashed lines on one row */
+:is(#perfKpiGrid,#sevKpiGrid) > .kpi-grid:first-child .kpi-split{min-height:var(--split-h,0px);align-content:start!important}
+
+
+/* %Ach halves: "Mass + Migrant" stays on one line (both halves read the same) */
+:is(#perfKpiGrid,#sevKpiGrid) .kpi-half .kpi-split > div{white-space:nowrap;gap:8px}
+:is(#perfKpiGrid,#sevKpiGrid) .kpi-half .kpi-split span{font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* month picker copied into the top bar, left of the RTR / 7-11 tabs, once the page's own month row scrolls away */
+.tb-month{position:fixed;top:10px;z-index:46;display:none}
+@media (min-width:981px){ .tb-month{display:block} }
+.tb-month[hidden]{display:none!important}
+.tb-month-btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 14px 0 16px;border-radius:11px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);font:600 14px var(--font-ui);cursor:pointer;white-space:nowrap;
+  opacity:0;transform:translateX(10px);transition:opacity .18s ease,transform .18s ease,border-color .2s ease}
+.tb-month.in .tb-month-btn{opacity:1;transform:none;transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .36s cubic-bezier(.2,.8,.2,1),border-color .2s ease}
+.tb-month-btn:hover{border-color:var(--line-strong)}
+.tb-month-btn:active{transform:scale(.97)}
+.tb-month-btn small{font-weight:500;color:var(--muted);font-size:12px}
+.tb-month-btn .chev{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);
+  transition:transform .25s cubic-bezier(.2,.8,.2,1);opacity:.7}
+.tb-month-btn[aria-expanded="true"] .chev{transform:translateY(2px) rotate(-135deg)}
+.tb-month-pop{position:absolute;top:calc(100% + 8px);right:0;min-width:180px;max-height:min(60vh,420px);overflow:auto;padding:6px;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 16px 40px -18px rgba(0,0,0,.35);
+  transform-origin:top right;animation:tbm-in .22s cubic-bezier(.2,.8,.2,1)}
+.tb-month-pop[hidden]{display:none}
+@keyframes tbm-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.tb-month-pop button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:0 12px;border:0;border-radius:8px;
+  background:transparent;color:var(--ink);font:500 14px var(--font-ui);cursor:pointer;text-align:left}
+.tb-month-pop button:hover{background:var(--row-hover)}
+.tb-month-pop button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+/* the CM chips on the right stop short of the centred tabs (they scroll sideways instead) */
+@media (min-width:981px){ .topbar-cms{max-width:calc(50vw - 236px)!important} }
+/* narrow desktops: make room so the month button never sits on the title */
+@media (max-width:1179px){
+  .tb-month-btn small{display:none}
+  body.tbm-on .brand > div{max-width:170px;min-width:0}
+  body.tbm-on .brand :is(h1,.sub){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (prefers-reduced-motion:reduce){ .tb-month-btn,.tb-month.in .tb-month-btn{transform:none;transition:opacity .12s linear} .tb-month-pop{animation:none} }
+
+/* fix 6: long explainers stop at two lines, tap to read the rest */
+.kpi-card .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.kpi-card .sub.open{-webkit-line-clamp:unset;display:block}
+.kpi-card .sub.clamped:not(.open)::after{content:""}
+
+/* fix 8: the dots on RTR / 7-11 / ภาพรวม meant nothing */
+.top-tab .dot{display:none!important}
+
+/* ---------- fix 9: dark mode ---------- */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ink:#e6ebe8; --muted:#9ba7a2; --faint:#6c7873;
+  --paper:#0e1311; --panel:#161d1a; --line:#25302c; --line-strong:#34413c;
+  --accent:#43b8a8; --accent-soft:#15302b; --on-ink:#0e1311; --row-hover:#1b2420;
+  --good:#52c48d; --mid:#e3ac4a; --bad:#f06e60;
+  --alert-soft:#3a1d1a; --warn-soft:#3a2d14;
+  --seg-migrant:#d4ab52; --seg-tourist:#8aa2c2;
+}
+:root[data-theme="dark"] .cm-tab.active,:root[data-theme="dark"] .cm-tab.active *,:root[data-theme="dark"] .pill.active,:root[data-theme="dark"] .pill.active *,
+:root[data-theme="dark"] .wow-btn[aria-pressed="true"],:root[data-theme="dark"] .tgt-switch:not(.is-m1) .tgt-opt:nth-child(2),
+:root[data-theme="dark"] .tgt-switch.is-m1 .tgt-opt:nth-child(3),:root[data-theme="dark"] .load-more-btn:hover{color:var(--on-ink)!important}
+:root[data-theme="dark"] .table-scroll-box tbody tr.clickable:hover td:first-child{background:var(--row-hover)!important}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--line-strong)!important}
+:root[data-theme="dark"] .trend-bar-stack .seg-other,:root[data-theme="dark"] .seg-unknown{background:#3a4642!important}
+:root[data-theme="dark"] .quadrant-zone{opacity:.18}
+:root[data-theme="dark"] svg text{fill:var(--muted)}
+:root[data-theme="dark"] .chart-tooltip{background:#e6ebe8!important;color:#0e1311!important}
+
+/* theme button: a moon that becomes a sun */
+.theme-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;margin-left:12px;flex:none;
+  border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);color:var(--ink);font:500 13px var(--font-ui);cursor:pointer;
+  transition:background-color .2s ease,border-color .2s ease,transform .15s ease}
+.theme-btn:hover{border-color:var(--ink)}
+.theme-btn:active{transform:scale(.96)}
+.theme-ico{width:16px;height:16px;border-radius:50%;position:relative;flex:none;
+  box-shadow:inset -5px -3px 0 0 currentColor;transform:rotate(-20deg);transition:box-shadow .5s ease,transform .5s ease}
+:root[data-theme="dark"] .theme-ico{box-shadow:inset 0 0 0 8px currentColor;transform:rotate(90deg) scale(.7)}
+@media (max-width:600px){ .theme-btn .theme-txt{display:none} .theme-btn{padding:0 10px} }
+
+/* the wipe: the new theme grows out of the button as a wavy, feathered disc, ~1.3s */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-group(root){animation-duration:1300ms}
+::view-transition-new(root){
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-1%20-1%202%202%22%3E%3Cfilter%20id%3D%22f%22%3E%3CfeGaussianBlur%20stdDeviation%3D%220.012%22/%3E%3C/filter%3E%3Cpath%20filter%3D%22url%28%23f%29%22%20fill%3D%22%23000%22%20d%3D%22M0.9299%2C0.0000%20L0.9389%2C0.0164%20L0.9459%2C0.0330%20L0.9507%2C0.0498%20L0.9534%2C0.0667%20L0.9538%2C0.0834%20L0.9523%2C0.1001%20L0.9489%2C0.1165%20L0.9441%2C0.1327%20L0.9379%2C0.1485%20L0.9308%2C0.1641%20L0.9231%2C0.1794%20L0.9151%2C0.1945%20L0.9069%2C0.2094%20L0.8989%2C0.2241%20L0.8910%2C0.2388%20L0.8835%2C0.2533%20L0.8762%2C0.2679%20L0.8692%2C0.2824%20L0.8623%2C0.2969%20L0.8553%2C0.3113%20L0.8481%2C0.3256%20L0.8406%2C0.3396%20L0.8326%2C0.3534%20L0.8239%2C0.3668%20L0.8145%2C0.3798%20L0.8043%2C0.3923%20L0.7935%2C0.4043%20L0.7819%2C0.4158%20L0.7699%2C0.4267%20L0.7575%2C0.4373%20L0.7450%2C0.4477%20L0.7327%2C0.4578%20L0.7207%2C0.4680%20L0.7094%2C0.4785%20L0.6989%2C0.4894%20L0.6894%2C0.5009%20L0.6810%2C0.5132%20L0.6738%2C0.5264%20L0.6676%2C0.5406%20L0.6625%2C0.5559%20L0.6583%2C0.5722%20L0.6546%2C0.5894%20L0.6513%2C0.6073%20L0.6480%2C0.6257%20L0.6443%2C0.6443%20L0.6401%2C0.6628%20L0.6348%2C0.6808%20L0.6284%2C0.6979%20L0.6204%2C0.7137%20L0.6109%2C0.7280%20L0.5996%2C0.7405%20L0.5867%2C0.7509%20L0.5721%2C0.7592%20L0.5561%2C0.7653%20L0.5387%2C0.7693%20L0.5203%2C0.7714%20L0.5011%2C0.7717%20L0.4816%2C0.7707%20L0.4619%2C0.7687%20L0.4424%2C0.7662%20L0.4233%2C0.7636%20L0.4049%2C0.7614%20L0.3873%2C0.7601%20L0.3707%2C0.7600%20L0.3551%2C0.7614%20L0.3404%2C0.7647%20L0.3268%2C0.7698%20L0.3139%2C0.7769%20L0.3016%2C0.7858%20L0.2899%2C0.7965%20L0.2784%2C0.8086%20L0.2670%2C0.8218%20L0.2555%2C0.8358%20L0.2438%2C0.8502%20L0.2316%2C0.8644%20L0.2190%2C0.8782%20L0.2057%2C0.8911%20L0.1919%2C0.9028%20L0.1775%2C0.9132%20L0.1626%2C0.9219%20L0.1471%2C0.9289%20L0.1313%2C0.9343%20L0.1152%2C0.9380%20L0.0988%2C0.9403%20L0.0823%2C0.9413%20L0.0658%2C0.9412%20L0.0493%2C0.9402%20L0.0328%2C0.9387%20L0.0164%2C0.9368%20L0.0000%2C0.9347%20L-0.0163%2C0.9326%20L-0.0325%2C0.9304%20L-0.0486%2C0.9283%20L-0.0648%2C0.9261%20L-0.0808%2C0.9238%20L-0.0968%2C0.9213%20L-0.1127%2C0.9182%20L-0.1285%2C0.9146%20L-0.1441%2C0.9101%20L-0.1595%2C0.9046%20L-0.1746%2C0.8980%20L-0.1892%2C0.8902%20L-0.2035%2C0.8812%20L-0.2172%2C0.8711%20L-0.2304%2C0.8600%20L-0.2432%2C0.8480%20L-0.2555%2C0.8355%20L-0.2674%2C0.8228%20L-0.2790%2C0.8102%20L-0.2905%2C0.7980%20L-0.3020%2C0.7867%20L-0.3137%2C0.7764%20L-0.3258%2C0.7676%20L-0.3385%2C0.7604%20L-0.3520%2C0.7549%20L-0.3663%2C0.7511%20L-0.3817%2C0.7491%20L-0.3980%2C0.7485%20L-0.4154%2C0.7493%20L-0.4336%2C0.7511%20L-0.4527%2C0.7534%20L-0.4724%2C0.7560%20L-0.4924%2C0.7582%20L-0.5124%2C0.7597%20L-0.5322%2C0.7601%20L-0.5514%2C0.7590%20L-0.5697%2C0.7560%20L-0.5868%2C0.7511%20L-0.6024%2C0.7439%20L-0.6164%2C0.7346%20L-0.6286%2C0.7231%20L-0.6389%2C0.7096%20L-0.6474%2C0.6943%20L-0.6543%2C0.6775%20L-0.6596%2C0.6596%20L-0.6637%2C0.6410%20L-0.6669%2C0.6219%20L-0.6695%2C0.6028%20L-0.6719%2C0.5841%20L-0.6744%2C0.5659%20L-0.6775%2C0.5486%20L-0.6814%2C0.5323%20L-0.6863%2C0.5172%20L-0.6925%2C0.5031%20L-0.7000%2C0.4902%20L-0.7090%2C0.4782%20L-0.7192%2C0.4671%20L-0.7307%2C0.4566%20L-0.7431%2C0.4465%20L-0.7562%2C0.4366%20L-0.7698%2C0.4267%20L-0.7836%2C0.4166%20L-0.7971%2C0.4062%20L-0.8103%2C0.3952%20L-0.8227%2C0.3836%20L-0.8342%2C0.3714%20L-0.8447%2C0.3586%20L-0.8541%2C0.3451%20L-0.8624%2C0.3310%20L-0.8696%2C0.3165%20L-0.8758%2C0.3016%20L-0.8813%2C0.2863%20L-0.8861%2C0.2709%20L-0.8905%2C0.2553%20L-0.8946%2C0.2397%20L-0.8986%2C0.2240%20L-0.9026%2C0.2084%20L-0.9066%2C0.1927%20L-0.9108%2C0.1770%20L-0.9150%2C0.1613%20L-0.9191%2C0.1456%20L-0.9229%2C0.1297%20L-0.9263%2C0.1137%20L-0.9290%2C0.0976%20L-0.9308%2C0.0814%20L-0.9313%2C0.0651%20L-0.9305%2C0.0488%20L-0.9281%2C0.0324%20L-0.9240%2C0.0161%20L-0.9182%2C0.0000%20L-0.9108%2C-0.0159%20L-0.9018%2C-0.0315%20L-0.8915%2C-0.0467%20L-0.8802%2C-0.0615%20L-0.8683%2C-0.0760%20L-0.8561%2C-0.0900%20L-0.8441%2C-0.1036%20L-0.8328%2C-0.1170%20L-0.8227%2C-0.1303%20L-0.8140%2C-0.1435%20L-0.8071%2C-0.1569%20L-0.8022%2C-0.1705%20L-0.7996%2C-0.1846%20L-0.7991%2C-0.1993%20L-0.8009%2C-0.2146%20L-0.8045%2C-0.2307%20L-0.8099%2C-0.2476%20L-0.8165%2C-0.2653%20L-0.8239%2C-0.2837%20L-0.8316%2C-0.3027%20L-0.8392%2C-0.3221%20L-0.8460%2C-0.3418%20L-0.8517%2C-0.3615%20L-0.8557%2C-0.3810%20L-0.8577%2C-0.4000%20L-0.8575%2C-0.4182%20L-0.8549%2C-0.4356%20L-0.8497%2C-0.4518%20L-0.8421%2C-0.4668%20L-0.8322%2C-0.4805%20L-0.8203%2C-0.4929%20L-0.8066%2C-0.5040%20L-0.7914%2C-0.5140%20L-0.7753%2C-0.5230%20L-0.7586%2C-0.5312%20L-0.7417%2C-0.5388%20L-0.7249%2C-0.5462%20L-0.7085%2C-0.5536%20L-0.6929%2C-0.5611%20L-0.6782%2C-0.5691%20L-0.6644%2C-0.5776%20L-0.6517%2C-0.5868%20L-0.6400%2C-0.5968%20L-0.6291%2C-0.6075%20L-0.6190%2C-0.6190%20L-0.6094%2C-0.6311%20L-0.6001%2C-0.6436%20L-0.5910%2C-0.6564%20L-0.5818%2C-0.6693%20L-0.5723%2C-0.6820%20L-0.5624%2C-0.6945%20L-0.5520%2C-0.7065%20L-0.5410%2C-0.7180%20L-0.5295%2C-0.7288%20L-0.5174%2C-0.7389%20L-0.5048%2C-0.7484%20L-0.4918%2C-0.7573%20L-0.4785%2C-0.7657%20L-0.4650%2C-0.7739%20L-0.4514%2C-0.7818%20L-0.4378%2C-0.7899%20L-0.4243%2C-0.7981%20L-0.4110%2C-0.8066%20L-0.3977%2C-0.8155%20L-0.3846%2C-0.8248%20L-0.3716%2C-0.8345%20L-0.3585%2C-0.8446%20L-0.3454%2C-0.8548%20L-0.3320%2C-0.8649%20L-0.3184%2C-0.8747%20L-0.3044%2C-0.8839%20L-0.2899%2C-0.8921%20L-0.2749%2C-0.8991%20L-0.2594%2C-0.9045%20L-0.2433%2C-0.9081%20L-0.2268%2C-0.9097%20L-0.2099%2C-0.9092%20L-0.1927%2C-0.9066%20L-0.1753%2C-0.9020%20L-0.1579%2C-0.8956%20L-0.1406%2C-0.8876%20L-0.1234%2C-0.8783%20L-0.1066%2C-0.8684%20L-0.0902%2C-0.8581%20L-0.0742%2C-0.8480%20L-0.0586%2C-0.8386%20L-0.0435%2C-0.8305%20L-0.0288%2C-0.8240%20L-0.0143%2C-0.8194%20L-0.0000%2C-0.8171%20L0.0143%2C-0.8172%20L0.0286%2C-0.8197%20L0.0432%2C-0.8246%20L0.0581%2C-0.8316%20L0.0735%2C-0.8404%20L0.0894%2C-0.8507%20L0.1058%2C-0.8619%20L0.1228%2C-0.8735%20L0.1402%2C-0.8850%20L0.1580%2C-0.8959%20L0.1760%2C-0.9057%20L0.1942%2C-0.9138%20L0.2124%2C-0.9200%20L0.2304%2C-0.9239%20L0.2480%2C-0.9254%20L0.2651%2C-0.9245%20L0.2816%2C-0.9211%20L0.2974%2C-0.9153%20L0.3125%2C-0.9075%20L0.3268%2C-0.8979%20L0.3404%2C-0.8869%20L0.3534%2C-0.8748%20L0.3659%2C-0.8619%20L0.3779%2C-0.8488%20L0.3896%2C-0.8356%20L0.4012%2C-0.8227%20L0.4128%2C-0.8102%20L0.4245%2C-0.7984%20L0.4364%2C-0.7873%20L0.4485%2C-0.7769%20L0.4609%2C-0.7671%20L0.4735%2C-0.7578%20L0.4863%2C-0.7488%20L0.4992%2C-0.7401%20L0.5121%2C-0.7314%20L0.5249%2C-0.7224%20L0.5374%2C-0.7132%20L0.5496%2C-0.7035%20L0.5614%2C-0.6932%20L0.5727%2C-0.6825%20L0.5834%2C-0.6712%20L0.5937%2C-0.6594%20L0.6036%2C-0.6473%20L0.6132%2C-0.6350%20L0.6226%2C-0.6226%20L0.6320%2C-0.6103%20L0.6416%2C-0.5983%20L0.6516%2C-0.5867%20L0.6621%2C-0.5755%20L0.6733%2C-0.5649%20L0.6852%2C-0.5549%20L0.6980%2C-0.5453%20L0.7116%2C-0.5362%20L0.7258%2C-0.5274%20L0.7407%2C-0.5186%20L0.7558%2C-0.5098%20L0.7710%2C-0.5007%20L0.7859%2C-0.4911%20L0.8002%2C-0.4808%20L0.8134%2C-0.4696%20L0.8253%2C-0.4575%20L0.8356%2C-0.4443%20L0.8438%2C-0.4299%20L0.8499%2C-0.4145%20L0.8538%2C-0.3981%20L0.8553%2C-0.3808%20L0.8547%2C-0.3628%20L0.8521%2C-0.3443%20L0.8478%2C-0.3254%20L0.8421%2C-0.3065%20L0.8355%2C-0.2877%20L0.8286%2C-0.2692%20L0.8217%2C-0.2512%20L0.8154%2C-0.2338%20L0.8102%2C-0.2171%20L0.8066%2C-0.2011%20L0.8048%2C-0.1858%20L0.8052%2C-0.1712%20L0.8079%2C-0.1570%20L0.8129%2C-0.1433%20L0.8201%2C-0.1299%20L0.8294%2C-0.1166%20L0.8405%2C-0.1032%20L0.8529%2C-0.0896%20L0.8663%2C-0.0758%20L0.8801%2C-0.0615%20L0.8938%2C-0.0468%20L0.9070%2C-0.0317%20L0.9192%2C-0.0160Z%22/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-1%20-1%202%202%22%3E%3Cfilter%20id%3D%22f%22%3E%3CfeGaussianBlur%20stdDeviation%3D%220.012%22/%3E%3C/filter%3E%3Cpath%20filter%3D%22url%28%23f%29%22%20fill%3D%22%23000%22%20d%3D%22M0.9299%2C0.0000%20L0.9389%2C0.0164%20L0.9459%2C0.0330%20L0.9507%2C0.0498%20L0.9534%2C0.0667%20L0.9538%2C0.0834%20L0.9523%2C0.1001%20L0.9489%2C0.1165%20L0.9441%2C0.1327%20L0.9379%2C0.1485%20L0.9308%2C0.1641%20L0.9231%2C0.1794%20L0.9151%2C0.1945%20L0.9069%2C0.2094%20L0.8989%2C0.2241%20L0.8910%2C0.2388%20L0.8835%2C0.2533%20L0.8762%2C0.2679%20L0.8692%2C0.2824%20L0.8623%2C0.2969%20L0.8553%2C0.3113%20L0.8481%2C0.3256%20L0.8406%2C0.3396%20L0.8326%2C0.3534%20L0.8239%2C0.3668%20L0.8145%2C0.3798%20L0.8043%2C0.3923%20L0.7935%2C0.4043%20L0.7819%2C0.4158%20L0.7699%2C0.4267%20L0.7575%2C0.4373%20L0.7450%2C0.4477%20L0.7327%2C0.4578%20L0.7207%2C0.4680%20L0.7094%2C0.4785%20L0.6989%2C0.4894%20L0.6894%2C0.5009%20L0.6810%2C0.5132%20L0.6738%2C0.5264%20L0.6676%2C0.5406%20L0.6625%2C0.5559%20L0.6583%2C0.5722%20L0.6546%2C0.5894%20L0.6513%2C0.6073%20L0.6480%2C0.6257%20L0.6443%2C0.6443%20L0.6401%2C0.6628%20L0.6348%2C0.6808%20L0.6284%2C0.6979%20L0.6204%2C0.7137%20L0.6109%2C0.7280%20L0.5996%2C0.7405%20L0.5867%2C0.7509%20L0.5721%2C0.7592%20L0.5561%2C0.7653%20L0.5387%2C0.7693%20L0.5203%2C0.7714%20L0.5011%2C0.7717%20L0.4816%2C0.7707%20L0.4619%2C0.7687%20L0.4424%2C0.7662%20L0.4233%2C0.7636%20L0.4049%2C0.7614%20L0.3873%2C0.7601%20L0.3707%2C0.7600%20L0.3551%2C0.7614%20L0.3404%2C0.7647%20L0.3268%2C0.7698%20L0.3139%2C0.7769%20L0.3016%2C0.7858%20L0.2899%2C0.7965%20L0.2784%2C0.8086%20L0.2670%2C0.8218%20L0.2555%2C0.8358%20L0.2438%2C0.8502%20L0.2316%2C0.8644%20L0.2190%2C0.8782%20L0.2057%2C0.8911%20L0.1919%2C0.9028%20L0.1775%2C0.9132%20L0.1626%2C0.9219%20L0.1471%2C0.9289%20L0.1313%2C0.9343%20L0.1152%2C0.9380%20L0.0988%2C0.9403%20L0.0823%2C0.9413%20L0.0658%2C0.9412%20L0.0493%2C0.9402%20L0.0328%2C0.9387%20L0.0164%2C0.9368%20L0.0000%2C0.9347%20L-0.0163%2C0.9326%20L-0.0325%2C0.9304%20L-0.0486%2C0.9283%20L-0.0648%2C0.9261%20L-0.0808%2C0.9238%20L-0.0968%2C0.9213%20L-0.1127%2C0.9182%20L-0.1285%2C0.9146%20L-0.1441%2C0.9101%20L-0.1595%2C0.9046%20L-0.1746%2C0.8980%20L-0.1892%2C0.8902%20L-0.2035%2C0.8812%20L-0.2172%2C0.8711%20L-0.2304%2C0.8600%20L-0.2432%2C0.8480%20L-0.2555%2C0.8355%20L-0.2674%2C0.8228%20L-0.2790%2C0.8102%20L-0.2905%2C0.7980%20L-0.3020%2C0.7867%20L-0.3137%2C0.7764%20L-0.3258%2C0.7676%20L-0.3385%2C0.7604%20L-0.3520%2C0.7549%20L-0.3663%2C0.7511%20L-0.3817%2C0.7491%20L-0.3980%2C0.7485%20L-0.4154%2C0.7493%20L-0.4336%2C0.7511%20L-0.4527%2C0.7534%20L-0.4724%2C0.7560%20L-0.4924%2C0.7582%20L-0.5124%2C0.7597%20L-0.5322%2C0.7601%20L-0.5514%2C0.7590%20L-0.5697%2C0.7560%20L-0.5868%2C0.7511%20L-0.6024%2C0.7439%20L-0.6164%2C0.7346%20L-0.6286%2C0.7231%20L-0.6389%2C0.7096%20L-0.6474%2C0.6943%20L-0.6543%2C0.6775%20L-0.6596%2C0.6596%20L-0.6637%2C0.6410%20L-0.6669%2C0.6219%20L-0.6695%2C0.6028%20L-0.6719%2C0.5841%20L-0.6744%2C0.5659%20L-0.6775%2C0.5486%20L-0.6814%2C0.5323%20L-0.6863%2C0.5172%20L-0.6925%2C0.5031%20L-0.7000%2C0.4902%20L-0.7090%2C0.4782%20L-0.7192%2C0.4671%20L-0.7307%2C0.4566%20L-0.7431%2C0.4465%20L-0.7562%2C0.4366%20L-0.7698%2C0.4267%20L-0.7836%2C0.4166%20L-0.7971%2C0.4062%20L-0.8103%2C0.3952%20L-0.8227%2C0.3836%20L-0.8342%2C0.3714%20L-0.8447%2C0.3586%20L-0.8541%2C0.3451%20L-0.8624%2C0.3310%20L-0.8696%2C0.3165%20L-0.8758%2C0.3016%20L-0.8813%2C0.2863%20L-0.8861%2C0.2709%20L-0.8905%2C0.2553%20L-0.8946%2C0.2397%20L-0.8986%2C0.2240%20L-0.9026%2C0.2084%20L-0.9066%2C0.1927%20L-0.9108%2C0.1770%20L-0.9150%2C0.1613%20L-0.9191%2C0.1456%20L-0.9229%2C0.1297%20L-0.9263%2C0.1137%20L-0.9290%2C0.0976%20L-0.9308%2C0.0814%20L-0.9313%2C0.0651%20L-0.9305%2C0.0488%20L-0.9281%2C0.0324%20L-0.9240%2C0.0161%20L-0.9182%2C0.0000%20L-0.9108%2C-0.0159%20L-0.9018%2C-0.0315%20L-0.8915%2C-0.0467%20L-0.8802%2C-0.0615%20L-0.8683%2C-0.0760%20L-0.8561%2C-0.0900%20L-0.8441%2C-0.1036%20L-0.8328%2C-0.1170%20L-0.8227%2C-0.1303%20L-0.8140%2C-0.1435%20L-0.8071%2C-0.1569%20L-0.8022%2C-0.1705%20L-0.7996%2C-0.1846%20L-0.7991%2C-0.1993%20L-0.8009%2C-0.2146%20L-0.8045%2C-0.2307%20L-0.8099%2C-0.2476%20L-0.8165%2C-0.2653%20L-0.8239%2C-0.2837%20L-0.8316%2C-0.3027%20L-0.8392%2C-0.3221%20L-0.8460%2C-0.3418%20L-0.8517%2C-0.3615%20L-0.8557%2C-0.3810%20L-0.8577%2C-0.4000%20L-0.8575%2C-0.4182%20L-0.8549%2C-0.4356%20L-0.8497%2C-0.4518%20L-0.8421%2C-0.4668%20L-0.8322%2C-0.4805%20L-0.8203%2C-0.4929%20L-0.8066%2C-0.5040%20L-0.7914%2C-0.5140%20L-0.7753%2C-0.5230%20L-0.7586%2C-0.5312%20L-0.7417%2C-0.5388%20L-0.7249%2C-0.5462%20L-0.7085%2C-0.5536%20L-0.6929%2C-0.5611%20L-0.6782%2C-0.5691%20L-0.6644%2C-0.5776%20L-0.6517%2C-0.5868%20L-0.6400%2C-0.5968%20L-0.6291%2C-0.6075%20L-0.6190%2C-0.6190%20L-0.6094%2C-0.6311%20L-0.6001%2C-0.6436%20L-0.5910%2C-0.6564%20L-0.5818%2C-0.6693%20L-0.5723%2C-0.6820%20L-0.5624%2C-0.6945%20L-0.5520%2C-0.7065%20L-0.5410%2C-0.7180%20L-0.5295%2C-0.7288%20L-0.5174%2C-0.7389%20L-0.5048%2C-0.7484%20L-0.4918%2C-0.7573%20L-0.4785%2C-0.7657%20L-0.4650%2C-0.7739%20L-0.4514%2C-0.7818%20L-0.4378%2C-0.7899%20L-0.4243%2C-0.7981%20L-0.4110%2C-0.8066%20L-0.3977%2C-0.8155%20L-0.3846%2C-0.8248%20L-0.3716%2C-0.8345%20L-0.3585%2C-0.8446%20L-0.3454%2C-0.8548%20L-0.3320%2C-0.8649%20L-0.3184%2C-0.8747%20L-0.3044%2C-0.8839%20L-0.2899%2C-0.8921%20L-0.2749%2C-0.8991%20L-0.2594%2C-0.9045%20L-0.2433%2C-0.9081%20L-0.2268%2C-0.9097%20L-0.2099%2C-0.9092%20L-0.1927%2C-0.9066%20L-0.1753%2C-0.9020%20L-0.1579%2C-0.8956%20L-0.1406%2C-0.8876%20L-0.1234%2C-0.8783%20L-0.1066%2C-0.8684%20L-0.0902%2C-0.8581%20L-0.0742%2C-0.8480%20L-0.0586%2C-0.8386%20L-0.0435%2C-0.8305%20L-0.0288%2C-0.8240%20L-0.0143%2C-0.8194%20L-0.0000%2C-0.8171%20L0.0143%2C-0.8172%20L0.0286%2C-0.8197%20L0.0432%2C-0.8246%20L0.0581%2C-0.8316%20L0.0735%2C-0.8404%20L0.0894%2C-0.8507%20L0.1058%2C-0.8619%20L0.1228%2C-0.8735%20L0.1402%2C-0.8850%20L0.1580%2C-0.8959%20L0.1760%2C-0.9057%20L0.1942%2C-0.9138%20L0.2124%2C-0.9200%20L0.2304%2C-0.9239%20L0.2480%2C-0.9254%20L0.2651%2C-0.9245%20L0.2816%2C-0.9211%20L0.2974%2C-0.9153%20L0.3125%2C-0.9075%20L0.3268%2C-0.8979%20L0.3404%2C-0.8869%20L0.3534%2C-0.8748%20L0.3659%2C-0.8619%20L0.3779%2C-0.8488%20L0.3896%2C-0.8356%20L0.4012%2C-0.8227%20L0.4128%2C-0.8102%20L0.4245%2C-0.7984%20L0.4364%2C-0.7873%20L0.4485%2C-0.7769%20L0.4609%2C-0.7671%20L0.4735%2C-0.7578%20L0.4863%2C-0.7488%20L0.4992%2C-0.7401%20L0.5121%2C-0.7314%20L0.5249%2C-0.7224%20L0.5374%2C-0.7132%20L0.5496%2C-0.7035%20L0.5614%2C-0.6932%20L0.5727%2C-0.6825%20L0.5834%2C-0.6712%20L0.5937%2C-0.6594%20L0.6036%2C-0.6473%20L0.6132%2C-0.6350%20L0.6226%2C-0.6226%20L0.6320%2C-0.6103%20L0.6416%2C-0.5983%20L0.6516%2C-0.5867%20L0.6621%2C-0.5755%20L0.6733%2C-0.5649%20L0.6852%2C-0.5549%20L0.6980%2C-0.5453%20L0.7116%2C-0.5362%20L0.7258%2C-0.5274%20L0.7407%2C-0.5186%20L0.7558%2C-0.5098%20L0.7710%2C-0.5007%20L0.7859%2C-0.4911%20L0.8002%2C-0.4808%20L0.8134%2C-0.4696%20L0.8253%2C-0.4575%20L0.8356%2C-0.4443%20L0.8438%2C-0.4299%20L0.8499%2C-0.4145%20L0.8538%2C-0.3981%20L0.8553%2C-0.3808%20L0.8547%2C-0.3628%20L0.8521%2C-0.3443%20L0.8478%2C-0.3254%20L0.8421%2C-0.3065%20L0.8355%2C-0.2877%20L0.8286%2C-0.2692%20L0.8217%2C-0.2512%20L0.8154%2C-0.2338%20L0.8102%2C-0.2171%20L0.8066%2C-0.2011%20L0.8048%2C-0.1858%20L0.8052%2C-0.1712%20L0.8079%2C-0.1570%20L0.8129%2C-0.1433%20L0.8201%2C-0.1299%20L0.8294%2C-0.1166%20L0.8405%2C-0.1032%20L0.8529%2C-0.0896%20L0.8663%2C-0.0758%20L0.8801%2C-0.0615%20L0.8938%2C-0.0468%20L0.9070%2C-0.0317%20L0.9192%2C-0.0160Z%22/%3E%3C/svg%3E");
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  animation:theme-wave 1300ms cubic-bezier(.65,.02,.22,1) both;
+}
+::view-transition-old(root){animation:theme-recede 1300ms cubic-bezier(.65,.02,.22,1) both}
+@keyframes theme-wave{
+  0%  {-webkit-mask-size:0 0;mask-size:0 0;-webkit-mask-position:var(--vx) var(--vy);mask-position:var(--vx) var(--vy)}
+  100%{-webkit-mask-size:var(--vr) var(--vr);mask-size:var(--vr) var(--vr);
+       -webkit-mask-position:calc(var(--vx) - var(--vr) / 2) calc(var(--vy) - var(--vr) / 2);
+       mask-position:calc(var(--vx) - var(--vr) / 2) calc(var(--vy) - var(--vr) / 2)}
+}
+@keyframes theme-recede{ to{transform:scale(.985);filter:brightness(.92)} }
+
+</style>
 </head>
   <body>
     <div class="login-gate" id="loginGate" style="display: none">
@@ -4061,6 +4275,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             return (
               '<span class="pct-badge pct-badge-muted' + sizeCls + '">—</span>'
             );
+          var band = kind === "mom"
+            ? (value <= -0.05 ? "bad" : value >= 0.05 ? "good" : "flat")
+            : (value < 0.8 ? "bad" : value < 1 ? "mid" : "good");
+          return '<span class="pq pq-' + band + sizeCls + '">' + (kind === "mom" && value > 0 ? "+" : "") + pct(value) + "</span>";
           var stops = kind === "mom" ? MOM_STOPS : ACHIEVE_STOPS;
           var clamped = Math.max(
             stops[0][0],
@@ -7976,10 +8194,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             '<span><i style="background:var(--accent)"></i>Mass ' +
             pct(mp / 100) +
             "</span>" +
-            '<span><i style="background:var(--warn)"></i>Migrant ' +
+            '<span><i style="background:var(--seg-migrant)"></i>Migrant ' +
             pct(gp / 100) +
             "</span>" +
-            '<span><i style="background:var(--alert)"></i>Tourist ' +
+            '<span><i style="background:var(--seg-tourist)"></i>Tourist ' +
             pct(tp / 100) +
             "</span></div>"
           );
@@ -8087,26 +8305,15 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           var W = 640,
             H = 420,
             PAD = 50;
-          var maxAch = Math.max.apply(
-            null,
-            stores
-              .map(function (s) {
-                return s.rrPct;
-              })
-              .concat([1.2]),
-          );
-          var maxAbsMom = Math.max.apply(
-            null,
-            stores
-              .map(function (s) {
-                return Math.abs(s.momPct);
-              })
-              .concat([0.2]),
-          );
+          function p90(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.floor(0.9 * (a.length - 1))]; }
+          var maxAch = Math.max(1.2, p90(stores.map(function (s) { return s.rrPct; })) * 1.1);
+          var maxAbsMom = Math.max(0.2, p90(stores.map(function (s) { return Math.abs(s.momPct); })) * 1.1);
           function xPos(ach) {
+            ach = Math.min(ach, maxAch * 1.05);
             return PAD + (ach / (maxAch * 1.05)) * (W - PAD * 1.5);
           }
           function yPos(mom) {
+            mom = Math.max(-maxAbsMom * 1.12, Math.min(maxAbsMom * 1.12, mom));
             return H / 2 - (mom / (maxAbsMom * 1.15)) * (H / 2 - PAD * 0.6);
           }
           var xZero = xPos(1); // 100% achieve line
@@ -8396,10 +8603,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
             '<div class="dd-row"><i style="background:var(--accent)"></i>Mass <b>' +
             fmt(mass) +
             "</b></div>" +
-            '<div class="dd-row"><i style="background:var(--warn)"></i>Migrant <b>' +
+            '<div class="dd-row"><i style="background:var(--seg-migrant)"></i>Migrant <b>' +
             fmt(migrant) +
             "</b></div>" +
-            '<div class="dd-row"><i style="background:var(--alert)"></i>Tourist <b>' +
+            '<div class="dd-row"><i style="background:var(--seg-tourist)"></i>Tourist <b>' +
             fmt(tourist) +
             "</b></div>" +
             '<div class="dd-row">GA รวม <b>' +
@@ -8503,10 +8710,10 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
                 'var(--accent)">● Mass: ' +
                 fmt(mass) +
                 "</span>" +
-                '<br><span style="color:var(--warn)">● Migrant: ' +
+                '<br><span style="color:var(--seg-migrant)">● Migrant: ' +
                 fmt(migrant) +
                 "</span>" +
-                '<br><span style="color:var(--alert)">● Tourist: ' +
+                '<br><span style="color:var(--seg-tourist)">● Tourist: ' +
                 fmt(tourist) +
                 "</span>" +
                 "<br>รายได้: " +
@@ -11295,7 +11502,7 @@ main section, main .cache-banner, main .cm-tabs, main .pill-row { animation: non
           var segmented = mass + migrant + tourist;
           var buckets = [mass, migrant, tourist];
           var labels = ["Mass", "Migrant", "Tourist"];
-          var colors = ["var(--accent)", "var(--warn)", "var(--alert)"];
+          var colors = ["var(--seg-mass)", "var(--seg-migrant)", "var(--seg-tourist)"];
           if (segmented === 0) {
             $("sevSegMixChart").innerHTML =
               '<div class="insight-empty">ไม่พบข้อมูลกลุ่มลูกค้า (GROUP_SIM) ในมุมมองนี้</div>';
@@ -16682,5 +16889,127 @@ h1,h2,h3,.display{font-family:var(--font-display)}
 @media (prefers-reduced-motion:reduce){.topbar-cm,.topbar-cms.in .topbar-cm{transform:none;transition:opacity .12s linear}}
 
 </style>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  function store(k, v){ try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  var saved = store("pk_theme");
+  var dark = saved ? saved === "dark" : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (dark) root.setAttribute("data-theme", "dark");
+
+  // theme button, placed at the right end of the top bar
+  var btn = document.createElement("button");
+  btn.type = "button"; btn.id = "themeBtn"; btn.className = "theme-btn";
+  btn.innerHTML = '<span class="theme-ico" aria-hidden="true"></span><span class="theme-txt"></span>';
+  function label(){
+    var d = root.getAttribute("data-theme") === "dark";
+    btn.querySelector(".theme-txt").textContent = d ? "สว่าง" : "มืด";
+    btn.setAttribute("aria-label", d ? "เปลี่ยนเป็นโหมดสว่าง" : "เปลี่ยนเป็นโหมดมืด");
+    btn.setAttribute("aria-pressed", d ? "true" : "false");
+  }
+  label();
+  var bar = document.querySelector(".topbar"); if (bar) bar.appendChild(btn);
+
+  var busy = false;
+  btn.addEventListener("click", function(){
+    if (busy) return;
+    var r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    // the wave's inner radius is ~0.81 of its box, so the box must be a bit bigger than 2x the far corner
+    root.style.setProperty("--vx", x + "px"); root.style.setProperty("--vy", y + "px");
+    root.style.setProperty("--vr", Math.ceil(far * 2 / 0.8) + "px");
+    function flip(){
+      if (root.getAttribute("data-theme") === "dark") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", "dark");
+      store("pk_theme", root.getAttribute("data-theme") === "dark" ? "dark" : "light");
+      label();
+    }
+    var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || reduce) { flip(); return; }
+    busy = true;
+    document.startViewTransition(flip).finished.finally(function(){ busy = false; });
+  });
+
+  // equalise split heights inside the first target grid (see CSS above)
+  function eqSplits(){
+    document.querySelectorAll("#perfKpiGrid > .kpi-grid:first-child, #sevKpiGrid > .kpi-grid:first-child").forEach(function(g){
+      g.style.removeProperty("--split-h");
+      var h = 0; g.querySelectorAll(".kpi-split").forEach(function(s){ h = Math.max(h, s.offsetHeight); });
+      if (h) g.style.setProperty("--split-h", h + "px");
+    });
+  }
+  var eqT; new MutationObserver(function(){ clearTimeout(eqT); eqT = setTimeout(eqSplits, 50); })
+    .observe(document.body, {childList: true, subtree: true});
+  addEventListener("resize", function(){ clearTimeout(eqT); eqT = setTimeout(eqSplits, 100); });
+
+
+  // month picker in the top bar: the button shows the selected month, the list clicks the real
+  // month pill, so every month-change path stays the page's own.
+  (function(){
+    var top = document.querySelector(".topbar"), tabs = document.querySelector(".top-tabs");
+    if (!top || !tabs) return;
+    var wrap = document.createElement("div"); wrap.className = "tb-month"; wrap.hidden = true;
+    wrap.innerHTML = '<button type="button" class="tb-month-btn" aria-haspopup="true" aria-expanded="false"><small>เดือน</small><span class="tb-m-cur"></span><i class="chev" aria-hidden="true"></i></button>' +
+                     '<div class="tb-month-pop" role="group" aria-label="เลือกเดือน" hidden></div>';
+    document.body.appendChild(wrap);
+    var btn = wrap.firstChild, pop = wrap.lastChild, cur = btn.querySelector(".tb-m-cur");
+    var src = null, shown = false, hideT, q = false;
+    function source(){
+      var ids = ["rtrMonthPills", "sevMonthPills"];
+      for (var i = 0; i < ids.length; i++){ var el = document.getElementById(ids[i]); if (el && el.offsetParent && el.querySelector("button")) return el; }
+      return null;
+    }
+    function pills(){ return src ? [].slice.call(src.querySelectorAll("button")) : []; }
+    function isOn(b){ return b.classList.contains("active") || b.getAttribute("aria-pressed") === "true"; }
+    function sync(){
+      var on = pills().filter(isOn)[0];
+      cur.textContent = on ? on.textContent.trim() : "";
+      btn.setAttribute("aria-label", "เลือกเดือน ตอนนี้ " + cur.textContent);
+    }
+    function place(){
+      var r = tabs.getBoundingClientRect();
+      wrap.style.right = Math.round(innerWidth - r.left + 10) + "px";
+      wrap.style.top = Math.round(r.top) + "px";
+      btn.style.height = Math.round(r.height) + "px";
+    }
+    function close(){ pop.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+    function open(){
+      pop.innerHTML = "";
+      pills().forEach(function(p){
+        var b = document.createElement("button"); b.type = "button"; b.textContent = p.textContent.trim();
+        b.setAttribute("aria-pressed", isOn(p) ? "true" : "false");
+        b.addEventListener("click", function(){ close(); p.click(); });
+        pop.appendChild(b);
+      });
+      pop.hidden = false; btn.setAttribute("aria-expanded", "true");
+      var a = pop.querySelector('[aria-pressed="true"]') || pop.firstChild; if (a) { a.scrollIntoView({block: "nearest"}); a.focus(); }
+    }
+    btn.addEventListener("click", function(){ pop.hidden ? open() : close(); });
+    document.addEventListener("click", function(e){ if (!wrap.contains(e.target)) close(); });
+    document.addEventListener("keydown", function(e){ if (e.key === "Escape" && !pop.hidden){ close(); btn.focus(); } });
+    function update(){
+      q = false;
+      var s = source(); if (s !== src) { src = s; close(); }
+      sync();
+      var show = !!src && src.getBoundingClientRect().bottom <= top.getBoundingClientRect().bottom && getComputedStyle(tabs).position === "fixed";
+      if (show === shown) return;
+      shown = show; clearTimeout(hideT);
+      document.body.classList.toggle("tbm-on", show);
+      if (show){ place(); wrap.hidden = false; void wrap.offsetWidth; wrap.classList.add("in"); }
+      else { close(); wrap.classList.remove("in"); hideT = setTimeout(function(){ if (!shown) wrap.hidden = true; }, 200); }
+    }
+    function queue(){ if (!q){ q = true; requestAnimationFrame(update); } }
+    addEventListener("scroll", queue, {passive: true});
+    addEventListener("resize", function(){ place(); queue(); });
+    new MutationObserver(queue).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class", "aria-pressed"]});
+    queue();
+  })();
+
+  // fix 6: clamped explainers open on click
+  document.addEventListener("click", function(e){
+    var s = e.target.closest(".kpi-card .sub"); if (s) s.classList.toggle("open");
+  });
+})();
+</script>
 </body>
 </html>
