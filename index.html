@@ -16729,16 +16729,19 @@ tr.clickable{cursor:pointer}
           var btn0 = $("gsiButton");
           if (btn0) btn0.style.display = "none";
         } else {
-          // accounts.google.com/gsi/client loads async, window "load" fires after it
-          // (it's marked defer, which always runs before DOMContentLoaded/load).
-          window.addEventListener("load", function () {
-            if (!(window.google && google.accounts && google.accounts.id)) {
-              showLoginStatus(
-                "โหลด Google Sign-In ไม่สำเร็จ - ลองรีเฟรชหน้านี้",
-                true,
-              );
-              return;
-            }
+          // Same flow as Inventory. Someone who signed in here before never sees the button: the
+          // page says "กำลังเข้าสู่ระบบ…" from the first frame while Google signs them in silently,
+          // and only if Google has not answered 3 s after it loaded does the button come back.
+          var gsiEl = $("gsiButton");
+          var returning = returningViewer();
+          if (returning) {
+            if (gsiEl) gsiEl.style.display = "none";
+            showLoginStatus("กำลังเข้าสู่ระบบ…", false);
+          }
+          var gsiStarted = false;
+          var startGsi = function () {
+            if (gsiStarted || !(window.google && google.accounts && google.accounts.id)) return;
+            gsiStarted = true;
             google.accounts.id.initialize({
               client_id: SYNC_DEFAULTS.clientId,
               callback: onViewerSignIn,
@@ -16747,13 +16750,9 @@ tr.clickable{cursor:pointer}
               auto_select: true,
               cancel_on_tap_outside: false,
               use_fedcm_for_prompt: true,
-              // the button also signs in through the browser's FedCM, so a first sign-in by button
-              // already makes this browser a "returning account" that the prompt can sign in silently
-              use_fedcm_for_button: true,
             });
-            var el = $("gsiButton");
-            if (el)
-              google.accounts.id.renderButton(el, {
+            if (gsiEl)
+              google.accounts.id.renderButton(gsiEl, {
                 theme: "outline",
                 size: "large",
                 shape: "pill",
@@ -16761,18 +16760,23 @@ tr.clickable{cursor:pointer}
                 locale: "th",
                 width: 300,
               });
-            // Same as Inventory: ask Google for a silent sign-in straight away. Someone who signed
-            // in here before sees "กำลังเข้าสู่ระบบ…" instead of the button; if Google has not
-            // answered within 3 s (signed out of Google, blocked pop-ups) the button comes back.
             google.accounts.id.prompt();
-            if (returningViewer()) {
-              if (el) el.style.display = "none";
-              showLoginStatus("กำลังเข้าสู่ระบบ…", false);
+            if (returning)
               setTimeout(function () {
                 if (VIEWER_ID_TOKEN) return;
-                if (el) el.style.display = "flex";
+                if (gsiEl) gsiEl.style.display = "flex";
                 showLoginStatus("กดปุ่มด้านบนเพื่อเข้าสู่ระบบ", false);
               }, 3000);
+          };
+          // Start the moment Google's library is ready (it calls onGoogleLibraryLoad), not at window
+          // "load", which waits for every font and image and made the silent sign-in start late.
+          if (window.google && google.accounts && google.accounts.id) startGsi();
+          else window.onGoogleLibraryLoad = startGsi;
+          window.addEventListener("load", function () {
+            startGsi();
+            if (!gsiStarted) {
+              if (gsiEl) gsiEl.style.display = "none";
+              showLoginStatus("โหลด Google Sign-In ไม่สำเร็จ - ลองรีเฟรชหน้านี้", true);
             }
           });
         }
