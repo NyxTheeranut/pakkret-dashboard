@@ -2396,9 +2396,21 @@ main section:nth-child(n+6) { animation-delay: 0.15s; }
 .kpi-split-row > .kpi-group-btn + .kpi-group-btn { border-left: 1px solid var(--line); }
 .kpi-split-row > .kpi-group-btn:hover { background: var(--accent-soft, rgba(15,118,110,.08)); color: var(--ink); }
 .kpi-split-row > .kpi-group-btn:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.kpi-group-btn .kg-ach { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; font-size: 12.5px; line-height: 1.35; }
-.kpi-group-btn .kg-achs { display: flex; flex-direction: column; width: 100%; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); font-size: 12.5px; }
+.kpi-group-btn .kg-ach { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12.5px; line-height: 1.35; white-space: nowrap; }
+.kpi-group-btn .kg-ach b { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.kpi-group-btn .kg-achs { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 0; margin-top: 2px; font-size: 12.5px; }
 .kpi-split-row .kg-achs span { overflow: visible; }
+.kpi-split-row .ks-note { font-size: 12.5px; color: var(--muted); }
+.kpi-group-btn .kg-count { display: inline-flex; align-items: baseline; gap: 4px; overflow: visible; }
+.kpi-group-btn .kg-ga { font-size: 12.5px; color: var(--muted); overflow: visible; }
+.kpi-group-btn .kg-ach .apx-d { font-size: 12.5px; }
+/* half-width cards on phones: the 3-up row becomes a name / value list */
+@media (max-width: 720px) {
+  .kpi-split-row:not(:has(.kpi-group-btn)) { grid-template-columns: 1fr; gap: 4px; }
+  .kpi-split-row:not(:has(.kpi-group-btn)) > div { flex-direction: row; align-items: baseline; gap: 6px; padding: 0; border-left: 0 !important; }
+  .kpi-split-row:not(:has(.kpi-group-btn)) > div > span:first-child { flex: 1; }
+  .kpi-split-row:not(:has(.kpi-group-btn)) b { font-size: 13px; }
+}
 .kpi-group-btn .kg-ach i { font-style: normal; color: var(--muted); }
 .kpi-group-btn .kg-ach .pq { gap: 4px; font-size: 12.5px; }
 .kpi-group-btn .kg-ach .pq::before { width: 5px; height: 5px; }
@@ -6813,26 +6825,27 @@ tr.clickable{cursor:pointer}
             }
             var groups = rtrGroupCounts(stores);
             return { label: "จำนวนร้าน", value: fmt(scope.storeCount), sub: rtrCurrentMonth().label, subNote: notes, side: true,
-              row: groups && groups.map(function (g) { return [g.name, fmt(g.n), rtrGroupAchHtml(g.stores)]; }) };
+              row: groups && groups.map(function (g) { return { name: g.name, value: fmt(g.n), gaNote: fmt(g.stores.reduce(function (a, s) { return a + (s.ga || 0); }, 0)) + " GA", extra: rtrGroupAchHtml(g.stores), group: true }; }) };
           }
           var cards = [
             {
               label: "GA (" + scope.label + ")",
               value: fmt(t.ga),
-              sub:
-                t.mass + t.migrant + t.tourist > 0
-                  ? "Mass " +
-                    pct(t.mass / t.ga) +
-                    " · Migrant " +
-                    pct(t.migrant / t.ga) +
-                    " · Tourist " +
-                    pct(t.tourist / t.ga)
-                  : "",
+              // Same shape as the store-count card (number, then a split row) so the three cards line up.
+              row: t.mass + t.migrant + t.tourist > 0
+                ? [["Mass", t.mass], ["Migrant", t.migrant], ["Tourist", t.tourist]].map(function (r) {
+                    return { name: r[0], value: fmt(r[1]), note: pct(r[1] / t.ga) };
+                  })
+                : null,
             },
             {
               label: "รายได้รวม",
               value: fmtBaht(t.revAmt),
-              sub: "มูลค่าแพ็ค " + fmtBaht(t.ap1dAmt),
+              row: [
+                { name: "มูลค่าแพ็ค", value: fmtBaht(t.ap1dAmt) },
+                { name: "เฉลี่ยต่อร้าน", value: scope.storeCount > 0 ? fmtBaht(t.revAmt / scope.storeCount) : "—" },
+                { name: "เฉลี่ยต่อ GA", value: t.ga > 0 ? fmtBaht(t.revAmt / t.ga) : "—" },
+              ],
             },
             storeCountCard(),
           ];
@@ -6843,8 +6856,7 @@ tr.clickable{cursor:pointer}
                 esc(c.label) +
                 "</div>" + (c.side ? '<div class="kpi-side">' : "") + '<div class="value">' +
                 c.value +
-                '</div><div class="sub">' +
-                esc(c.sub) +
+                "</div>" + (c.sub || c.subNote ? '<div class="sub">' + esc(c.sub) : "") +
                 (c.subNote
                   ? [].concat(c.subNote)
                       .map(function (n) {
@@ -6852,12 +6864,13 @@ tr.clickable{cursor:pointer}
                       })
                       .join("")
                   : "") +
-                "</div>" + (c.side ? "</div>" : "") +
+                (c.sub || c.subNote ? "</div>" : "") + (c.side ? "</div>" : "") +
                 (c.row
                   ? '<div class="kpi-split kpi-split-row">' +
                     c.row.map(function (r) {
-                      return '<button type="button" class="kpi-group-btn" data-rtr-group="' + esc(r[0]) + '" title="ดูร้าน ' + esc(r[0]) + ' ในตารางร้านค้า"><span>' +
-                        esc(r[0]) + "</span><b>" + r[1] + "</b>" + (r[2] || "") + "</button>";
+                      if (!r.group) return "<div><span>" + esc(r.name) + "</span><b>" + r.value + "</b>" + (r.note ? '<span class="ks-note">' + esc(r.note) + "</span>" : "") + "</div>";
+                      return '<button type="button" class="kpi-group-btn" data-rtr-group="' + esc(r.name) + '" title="ดูร้าน ' + esc(r.name) + ' ในตารางร้านค้า"><span>' +
+                        esc(r.name) + '</span><span class="kg-count"><b>' + r.value + "</b>" + (r.gaNote ? ' <span class="kg-ga">(' + esc(r.gaNote) + ")</span>" : "") + "</span>" + (r.extra || "") + "</button>";
                     }).join("") +
                     "</div>"
                   : "") +
@@ -6880,11 +6893,40 @@ tr.clickable{cursor:pointer}
         function rtrGroupAchHtml(stores) {
           var tg = 0, ga = 0;
           stores.forEach(function (s) { if (s.hasTarget && s.target > 0) { tg += s.target; ga += s.ga; } });
-          if (!(tg > 0)) return '<span class="kg-achs kg-none">ไม่มีเป้า</span>';
-          var ach = ga / tg, p = rtrMonthPacing(rtrCurrentMonth());
+          var p = rtrMonthPacing(rtrCurrentMonth());
           var running = p && p.daysElapsed < p.daysInMonth;
-          return '<span class="kg-achs"><span class="kg-ach"><i>%Ach</i>' + pctBadge(ach, "ach") + "</span>" +
-            (running ? '<span class="kg-ach" title="%Ach (RR): ยอดทั้งเดือนถ้าขายเท่าตอนนี้ เทียบเป้า"><i>RR</i>' + pctBadge((ach * p.daysInMonth) / p.daysElapsed, "ach") + "</span>" : "") + "</span>";
+          var cmp = rtrGroupMom(stores, p);
+          function diffLine(label, tip, v) {
+            return v == null ? "" : '<span class="kg-ach" title="' + tip + '"><i>' + label + '</i><span class="apx-d ' +
+              (v > 0 ? "up" : v < 0 ? "down" : "flat") + '">' + (v > 0 ? "&#9650; +" : v < 0 ? "&#9660; " : "") + pct(v) + "</span></span>";
+          }
+          var momHtml = cmp ?
+            diffLine("MTD", "MTD: GA วันที่ 1-" + cmp.cut + " เทียบวันที่ 1-" + cmp.cut + " ของเดือนก่อน", cmp.mtd) +
+            diffLine("MoM", "MoM: GA run rate ทั้งเดือนนี้ เทียบ GA ทั้งเดือนของเดือนก่อน", cmp.mom) : "";
+          if (!(tg > 0)) return '<span class="kg-achs"><span class="kg-ach kg-none">ไม่มีเป้า</span>' + momHtml + "</span>";
+          var ach = ga / tg;
+          // Mid-month the actual is always "low", so only the run rate carries the red/green reading.
+          return '<span class="kg-achs"><span class="kg-ach"><i>%Ach</i>' + (running ? "<b>" + pct(ach) + "</b>" : pctBadge(ach, "ach")) + "</span>" +
+            (running ? '<span class="kg-ach" title="%Ach (RR): ยอดทั้งเดือนถ้าขายเท่าตอนนี้ เทียบเป้า"><i>RR</i>' + pctBadge((ach * p.daysInMonth) / p.daysElapsed, "ach") + "</span>" : "") +
+            momHtml + "</span>";
+        }
+        // These stores vs the same store codes last month:
+        //   mtd = GA day 1..N this month vs day 1..N last month (N = last day with data)
+        //   mom = this month's run rate (GA / N * days in month) vs last month's full GA
+        // null on the first loaded month.
+        function rtrGroupMom(stores, p) {
+          var idx = state.rtr.currentMonthIdx;
+          if (!(idx > 0)) return null;
+          var prev = {};
+          state.rtr.months[idx - 1].stores.forEach(function (s) { prev[s.code] = s; });
+          var cut = p ? p.daysElapsed : 31, now = 0, prevCut = 0, prevFull = 0, ga = 0;
+          stores.forEach(function (s) {
+            ga += s.ga || 0;
+            now += gaUpToDay(s.daily, cut);
+            if (prev[s.code]) { prevCut += gaUpToDay(prev[s.code].daily, cut); prevFull += prev[s.code].ga || 0; }
+          });
+          var rr = p && p.daysElapsed < p.daysInMonth ? (ga / p.daysElapsed) * p.daysInMonth : ga;
+          return { cut: cut, mtd: prevCut > 0 ? (now - prevCut) / prevCut : null, mom: prevFull > 0 ? (rr - prevFull) / prevFull : null };
         }
         // TrueVisions NOW logins (routing workbook "TVS_..." sheet, Login-Yes) for a set of stores.
         // Its data runs to its own day (m.tvsDay), usually behind GA, so the run rate uses that day.
