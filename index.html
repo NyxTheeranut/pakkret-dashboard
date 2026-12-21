@@ -4549,6 +4549,22 @@ tr.clickable{cursor:pointer}
           var prev = fieldUpToDay(prevDaily, cutoff, "revAmt");
           return prev > 0 ? (fieldUpToDay(curDaily, cutoff, "revAmt") - prev) / prev : null;
         }
+        // Two comparisons with last month, used across RTR and 7-11:
+        //   MTD = day 1..N this month vs day 1..N last month (fields named mtdPct / revMtdPct)
+        //   MOM = this month's run rate (total so far / N x days in month) vs last month's full actual
+        // `cur` is the total through day `day` of a `dim`-day month; a finished month compares as-is.
+        function momRrOf(cur, day, dim, prevFull) {
+          if (!(prevFull > 0)) return null;
+          var rr = day > 0 && dim > day ? (cur * dim) / day : cur;
+          return (rr - prevFull) / prevFull;
+        }
+        function revMomRrOf(curDaily, prevDaily, cutoff, dim) {
+          return momRrOf(fieldUpToDay(curDaily, cutoff, "revAmt"), cutoff, dim, fieldUpToDay(prevDaily, 31, "revAmt"));
+        }
+        function rtrMonthDim(m) {
+          var d = rtrMonthDate(m) || { monthIndex: 0, year: null };
+          return new Date(d.year || new Date().getFullYear(), d.monthIndex + 1, 0).getDate();
+        }
 
         function parseSheetDate(name) {
           var m = name.trim().match(/^([a-zA-Z]{3})[a-zA-Z]*\.?(\d{2})?/);
@@ -5663,10 +5679,11 @@ tr.clickable{cursor:pointer}
               perDayRev[dayOfMonth(d)] = [m.daily[d].ga || 0, m.daily[d].revAmt || 0];
             });
             m.revCutoffDay = revenueMatureCutoff(perDayRev, m.momCutoffDay);
-            var prevGAByCode = {};
+            var prevGAByCode = {}, prevFullByCode = {}, dim = rtrMonthDim(m);
             if (prevMonth)
               prevMonth.stores.forEach(function (s) {
                 prevGAByCode[s.code] = gaUpToDay(s.daily, m.momCutoffDay);
+                prevFullByCode[s.code] = s.ga || 0;
               });
             m.stores.forEach(function (s) {
               var t = tgtMap ? tgtMap.get(s.code) : null;
@@ -5680,8 +5697,9 @@ tr.clickable{cursor:pointer}
                 ? prevGAByCode[s.code]
                 : null;
               s.lmtdGa = prevGA; // last month's GA up to the same cutoff day, for the table's GA (LMTD) column
-              s.momPct =
+              s.mtdPct =
                 prevGA != null && prevGA > 0 ? (s.ga - prevGA) / prevGA : null;
+              s.momPct = prevGA != null ? momRrOf(s.ga, m.momCutoffDay, dim, prevFullByCode[s.code]) : null;
             });
             // roll target/m1 up to CM level. noTargetGA/noTargetCount are purely informational
             // (feeds the "X ร้านไม่มีเป้าหมายเฉพาะบุคคล" note) -- they no longer feed the target/
@@ -5833,11 +5851,13 @@ tr.clickable{cursor:pointer}
             if (prevMonth) {
               // same day-of-month cutoff as the per-store MOM above
               var prevClusterGA = gaUpToDay(prevMonth.daily, m.momCutoffDay);
-              m.totals.momPct =
+              m.totals.mtdPct =
                 prevClusterGA > 0
                   ? (m.totals.ga - prevClusterGA) / prevClusterGA
                   : null;
-              m.totals.revMomPct = revMomOf(m.daily, prevMonth.daily, m.revCutoffDay);
+              m.totals.momPct = momRrOf(m.totals.ga, m.momCutoffDay, dim, gaUpToDay(prevMonth.daily, 31));
+              m.totals.revMtdPct = revMomOf(m.daily, prevMonth.daily, m.revCutoffDay);
+              m.totals.revMomPct = revMomRrOf(m.daily, prevMonth.daily, m.revCutoffDay, dim);
               SEGMENT_MOM_FIELDS.forEach(function (f) {
                 var prevSeg = fieldUpToDay(prevMonth.daily, m.momCutoffDay, f);
                 m.totals[f + "MomPct"] =
@@ -5849,8 +5869,10 @@ tr.clickable{cursor:pointer}
                 var prevCmGA = prevCr
                   ? gaUpToDay(prevCr.daily, m.momCutoffDay)
                   : 0;
-                cr.momPct = prevCmGA > 0 ? (cr.ga - prevCmGA) / prevCmGA : null;
-                cr.revMomPct = revMomOf(cr.daily, prevCr ? prevCr.daily : null, m.revCutoffDay);
+                cr.mtdPct = prevCmGA > 0 ? (cr.ga - prevCmGA) / prevCmGA : null;
+                cr.momPct = momRrOf(cr.ga, m.momCutoffDay, dim, prevCr ? gaUpToDay(prevCr.daily, 31) : 0);
+                cr.revMtdPct = revMomOf(cr.daily, prevCr ? prevCr.daily : null, m.revCutoffDay);
+                cr.revMomPct = revMomRrOf(cr.daily, prevCr ? prevCr.daily : null, m.revCutoffDay, dim);
                 SEGMENT_MOM_FIELDS.forEach(function (f) {
                   var prevSeg = prevCr
                     ? fieldUpToDay(prevCr.daily, m.momCutoffDay, f)
@@ -5860,14 +5882,14 @@ tr.clickable{cursor:pointer}
                 });
               });
             } else {
-              m.totals.momPct = null;
-              m.totals.revMomPct = null;
+              m.totals.momPct = m.totals.mtdPct = null;
+              m.totals.revMomPct = m.totals.revMtdPct = null;
               SEGMENT_MOM_FIELDS.forEach(function (f) {
                 m.totals[f + "MomPct"] = null;
               });
               Object.keys(m.cmRollup).forEach(function (cmName) {
-                m.cmRollup[cmName].momPct = null;
-                m.cmRollup[cmName].revMomPct = null;
+                m.cmRollup[cmName].momPct = m.cmRollup[cmName].mtdPct = null;
+                m.cmRollup[cmName].revMomPct = m.cmRollup[cmName].revMtdPct = null;
                 SEGMENT_MOM_FIELDS.forEach(function (f) {
                   m.cmRollup[cmName][f + "MomPct"] = null;
                 });
@@ -6033,9 +6055,9 @@ tr.clickable{cursor:pointer}
           items.push({
             level: "ok",
             text:
-              "MOM เทียบเดือนก่อนเฉพาะวันที่ <b>1-" +
+              "MTD เทียบเดือนก่อนเฉพาะวันที่ <b>1-" +
               cutoff +
-              "</b> เท่ากันทั้งสองเดือน",
+              "</b> เท่ากันทั้งสองเดือน · MOM เทียบ Run rate กับยอดทั้งเดือนของเดือนก่อน",
           });
 
           // 3. revenue maturity -- RTR shows รายได้รวม as a level, so an un-accrued tail makes
@@ -6265,7 +6287,9 @@ tr.clickable{cursor:pointer}
             var prevGA = prevMonthStores.reduce(function (a, s) {
               return a + (prevMaxDay ? gaUpToDay(s.daily, prevMaxDay) : s.ga);
             }, 0);
-            t.momPct = prevGA > 0 ? (t.ga - prevGA) / prevGA : null;
+            t.mtdPct = prevGA > 0 ? (t.ga - prevGA) / prevGA : null;
+            var dim = rtrMonthDim(rtrCurrentMonth());
+            t.momPct = momRrOf(t.ga, prevMaxDay, dim, prevMonthStores.reduce(function (a, s) { return a + (s.ga || 0); }, 0));
             var rc = revCutoff || prevMaxDay;
             var prevRevSum = prevMonthStores.reduce(function (a, s) {
               return a + (rc ? fieldUpToDay(s.daily, rc, "revAmt") : s.revAmt || 0);
@@ -6273,7 +6297,8 @@ tr.clickable{cursor:pointer}
             var curRevSum = stores.reduce(function (a, s) {
               return a + (rc ? fieldUpToDay(s.daily, rc, "revAmt") : s.revAmt || 0);
             }, 0);
-            t.revMomPct = prevRevSum > 0 ? (curRevSum - prevRevSum) / prevRevSum : null;
+            t.revMtdPct = prevRevSum > 0 ? (curRevSum - prevRevSum) / prevRevSum : null;
+            t.revMomPct = momRrOf(curRevSum, rc, dim, prevMonthStores.reduce(function (a, s) { return a + (s.revAmt || 0); }, 0));
             // Same like-for-like MOM as GA above, per Mass/Migrant/Tourist segment -- see
             // finalizeRtrMonths' SEGMENT_MOM_FIELDS block for the other two rtrCurrentScope()
             // paths this has to stay consistent with.
@@ -6289,8 +6314,8 @@ tr.clickable{cursor:pointer}
               t[f + "MomPct"] = prevSeg > 0 ? (t[f] - prevSeg) / prevSeg : null;
             });
           } else {
-            t.momPct = null;
-            t.revMomPct = null;
+            t.momPct = t.mtdPct = null;
+            t.revMomPct = t.revMtdPct = null;
             t.massMomPct = null;
             t.migrantMomPct = null;
             t.touristMomPct = null;
@@ -7130,13 +7155,16 @@ tr.clickable{cursor:pointer}
               }
             : signedUnits;
           var arpu = arpuOf(t.m1, t.targetedGA, t.ga, t.revGa);
-          var momVal = isM1 ? t.revMomPct : t.momPct; // %MOM follows the GA / M1 switch
-          var momTxt =
-            momVal == null
+          // MTD and MOM follow the GA / M1 switch
+          function cmpTxt(v) {
+            return v == null
               ? rtrCurrentMonth().hasPrevMonth
                 ? "ไม่มีเทียบ"
-                : "เดือนแรกในไฟล์ ไม่มีเดือนก่อนหน้าให้เทียบ"
-              : pctColored(momVal);
+                : "ไม่มีเดือนก่อนหน้า"
+              : pctColored(v);
+          }
+          var mtdTxt = cmpTxt(isM1 ? t.revMtdPct : t.mtdPct);
+          var momTxt = cmpTxt(isM1 ? t.revMomPct : t.momPct);
           var pacing = rtrMonthPacing(rtrCurrentMonth());
           // The pace card leads with the signed %% itself (green ahead / red behind) rather than a
           // sentence -- it's the thing being scanned for, so it shouldn't be buried after words.
@@ -7260,7 +7288,7 @@ tr.clickable{cursor:pointer}
           // Nothing was cut, just regrouped: each group keeps its own 4-col grid so cards still
           // wrap cleanly within their own group instead of spilling into the next one's row.
           var segCutoffSub = rtrCurrentMonth().hasPrevMonth
-            ? "เทียบเดือนก่อน ช่วงวันที่ 1-" +
+            ? "MTD: เทียบเดือนก่อน ช่วงวันที่ 1-" +
               (rtrCurrentMonth().momCutoffDay ||
                 monthMaxDay(rtrCurrentMonth())) +
               " เท่ากัน"
@@ -7416,19 +7444,6 @@ tr.clickable{cursor:pointer}
               title: "Actual ภาพรวม",
               cards: [
                 {
-                  label: "MOM",
-                  value: momTxt,
-                  // State the basis explicitly -- a like-for-like MOM reads very differently from a
-                  // full-month one, and nobody can tell which they're looking at without being told.
-                  sub: rtrCurrentMonth().hasPrevMonth
-                    ? "เทียบเดือนก่อน ช่วงวันที่ 1-" +
-                      (isM1
-                        ? rtrCurrentMonth().revCutoffDay || monthMaxDay(rtrCurrentMonth())
-                        : rtrCurrentMonth().momCutoffDay || monthMaxDay(rtrCurrentMonth())) +
-                      " เท่ากัน (" + (isM1 ? "M1 เฉพาะวันที่รายได้เข้าครบแล้ว" : "GA") + ")"
-                    : "เทียบเดือนก่อนหน้า (" + (isM1 ? "M1" : "GA") + ")",
-                },
-                {
                   label: "M1",
                   value: fmtBaht(t.m1),
                   sub: "รวมทุกร้าน (รวมร้านไม่มีเป้า)",
@@ -7437,6 +7452,22 @@ tr.clickable{cursor:pointer}
                   label: "ARPU (M1/GA)",
                   value: arpu != null ? fmtBaht(arpu) : "—",
                   sub: "เฉพาะร้านที่มีเป้า",
+                },
+                {
+                  // one box, two halves, both vs last month. State each basis -- they read very
+                  // differently and nobody can tell which is which without being told.
+                  halves: [
+                    { label: "MTD", value: mtdTxt, sub: "" },
+                    { label: "MOM", value: momTxt, sub: "" },
+                  ],
+                  note: rtrCurrentMonth().hasPrevMonth
+                    ? (function (n) {
+                        return "MTD = วันที่ 1-" + n + " เทียบ 1-" + n + " เดือนก่อน · MOM = Run rate เทียบเดือนก่อนทั้งเดือน (" +
+                          (isM1 ? "M1 เฉพาะวันที่รายได้เข้าครบแล้ว" : "GA") + ")";
+                      })(isM1
+                        ? rtrCurrentMonth().revCutoffDay || monthMaxDay(rtrCurrentMonth())
+                        : rtrCurrentMonth().momCutoffDay || monthMaxDay(rtrCurrentMonth()))
+                    : "เทียบเดือนก่อนหน้า (" + (isM1 ? "M1" : "GA") + ")",
                 },
               ],
             },
@@ -7471,10 +7502,10 @@ tr.clickable{cursor:pointer}
                     : "—",
                   sub: ntPace ? "ถ้ายังทำได้เท่าจังหวะนี้" : "ไม่มีข้อมูลรายวัน",
                 },
-                { label: "เทียบเดือนก่อน", value: momTxt, sub: groups[2].cards[0].sub },
+                groups[2].cards[2], // MTD | MOM
               ],
             };
-            groups[2].cards.shift(); // MOM moved up into the group above
+            groups[2].cards.pop(); // MTD | MOM moved up into the group above
           }
           function halfHtml(h) {
             return (
@@ -7598,8 +7629,8 @@ tr.clickable{cursor:pointer}
           { key: "tvsRr", label: "TVS RR" },
           { key: "tvsAch", label: "%TVS (RR)" },
           { key: "achieve", label: "%Ach (RR)" },
-          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) ถึงวันนี้ ÷ Target ทั้งเดือน" },
-          { key: "mom", label: "%MOM" },
+          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) วันที่ 1-N เทียบวันที่ 1-N ของเดือนก่อน" },
+          { key: "mom", label: "%MOM", title: "Run rate เดือนนี้ เทียบยอดจริงทั้งเดือนของเดือนก่อน" },
         ];
         function comLbSortValue(row, key) {
           if (key === "name") return row.com;
@@ -7608,7 +7639,7 @@ tr.clickable{cursor:pointer}
           if (key === "target") return row.target == null ? -1 : row.target;
           if (key === "achieve") return row.rrPct == null ? -1 : row.rrPct;
           if (key === "pace") return row.paceDelta == null ? -2 : row.paceDelta;
-          if (key === "mtd") return row.achievePct == null ? Infinity : row.achievePct;
+          if (key === "mtd") return row.mtdPct == null ? -2 : row.mtdPct;
           // Ascending puts the biggest projected shortfall first; no target sorts last.
           if (key === "gap") return row.surplus == null ? Infinity : row.surplus;
           if (key === "mom") return row.momPct == null ? -2 : row.momPct;
@@ -7711,6 +7742,8 @@ tr.clickable{cursor:pointer}
                 hasLmtd: false,
                 revCur: 0,
                 revPrev: 0,
+                prevFullGa: 0,
+                revPrevFull: 0,
                 stores: [],
               });
             row.storeCount++;
@@ -7733,7 +7766,11 @@ tr.clickable{cursor:pointer}
             // M1 MOM inputs: this store's revenue vs its own last month, both over the settled window
             row.revCur += fieldUpToDay(s.daily, m.revCutoffDay || 31, "revAmt");
             var ps = comPrevByCode[s.code];
-            if (ps) row.revPrev += fieldUpToDay(ps.daily, m.revCutoffDay || 31, "revAmt");
+            if (ps) {
+              row.revPrev += fieldUpToDay(ps.daily, m.revCutoffDay || 31, "revAmt");
+              row.revPrevFull += ps.revAmt || 0;
+              row.prevFullGa += ps.ga || 0;
+            }
           });
           var comNames = Object.keys(byCom);
           // With a CM picked, one COM is a real answer ("this CM's COM"), not a pointless
@@ -7823,7 +7860,7 @@ tr.clickable{cursor:pointer}
               achievePct: achievePct,
               rrPct: rrPct,
               segSupported: segSupported,
-              momPct:
+              mtdPct:
                 targetMode === "m1"
                   ? r.revPrev > 0
                     ? (r.revCur - r.revPrev) / r.revPrev
@@ -7831,6 +7868,9 @@ tr.clickable{cursor:pointer}
                   : r.hasLmtd && r.lmtdSum > 0
                     ? (r.ga - r.lmtdSum) / r.lmtdSum
                     : null,
+              momPct: !comPrevM ? null : targetMode === "m1"
+                ? momRrOf(r.revCur, m.revCutoffDay || 31, rtrMonthDim(m), r.revPrevFull)
+                : momRrOf(r.ga, pacing ? pacing.daysElapsed : 31, rtrMonthDim(m), r.prevFullGa),
               m1: targetMode === "m1" && segInfo.segLabel ? segInfo.ga : cr.m1,
               arpu: arpu,
               paceDelta: paceDelta,
@@ -7930,7 +7970,7 @@ tr.clickable{cursor:pointer}
                   pctBadge(r.rrPct, "achieve") +
                   "</td>",
                 pace: '<td class="num-cell">' + paceHtml + "</td>",
-                mtd: '<td class="num-cell">' + pctBadge(r.achievePct, "achieve") + "</td>",
+                mtd: '<td class="num-cell">' + pctBadge(r.mtdPct, "mom") + "</td>",
                 gap: '<td class="num-cell">' + signedUnits(r.surplus) + "</td>",
                 need: '<td class="num-cell">' + cmNeedCellHtml(r) + "</td>",
                 mom:
@@ -9075,7 +9115,7 @@ tr.clickable{cursor:pointer}
           // being explicitly excluded.
           var badMomAll = stores
             .filter(function (s) {
-              return s.ga > 0 && s.momPct != null && s.momPct < 0;
+              return s.ga > 0 && s.mtdPct != null && s.mtdPct < 0;
             })
             .sort(function (a, b) {
               return b.lmtdGa - b.ga - (a.lmtdGa - a.ga);
@@ -9210,7 +9250,7 @@ tr.clickable{cursor:pointer}
             "COM",
             "GA",
             "LMTD",
-            "%MOM",
+            "%MTD",
           ];
           function badMomExportRow(x) {
             return [
@@ -9219,7 +9259,7 @@ tr.clickable{cursor:pointer}
               x.s.com || "",
               fmt(x.s.ga),
               x.s.lmtdGa != null ? fmt(x.s.lmtdGa) : "—",
-              pct(x.s.momPct),
+              pct(x.s.mtdPct),
             ];
           }
           // The no-GA card drops AP30D (GA is 0 for every row here, so a same-period
@@ -9324,7 +9364,7 @@ tr.clickable{cursor:pointer}
                 '</span><span class="v">' +
                 insCell("GA", "num", fmt(x.s.ga)) +
                 insCell("LMTD", "num", x.s.lmtdGa != null ? fmt(x.s.lmtdGa) : "—") +
-                insCell("%MOM", "pct", pctColored(x.s.momPct)) +
+                insCell("%MTD", "pct", pctColored(x.s.mtdPct)) +
                 comCol(x.s.com) +
                 "</span>"
               );
@@ -9333,7 +9373,7 @@ tr.clickable{cursor:pointer}
             badMomAll.map(badMomExportRow),
             "bad-mom",
             badMomAll.map(ownerOfRow),
-            [["GA", "num"], ["LMTD", "num"], ["%MOM", "pct"], ["COM", "ae"]],
+            [["GA", "num"], ["LMTD", "num"], ["%MTD", "pct"], ["COM", "ae"]],
           );
           // ---- Week on week (WoW), same boxes as the 7-11 tab: fixed 7-day blocks of the selected month
           // (W1 = days 1-7 ... W4 = 22-28). A pair is offered only when BOTH weeks are complete. Uses `stores`
@@ -9532,6 +9572,7 @@ tr.clickable{cursor:pointer}
           { key: "m1", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "achieve", label: "%Achieve" },
+          { key: "mtd", label: "%MTD" },
           { key: "mom", label: "%MOM" },
           { key: "com", label: "COM", align: "left" },
         ];
@@ -9599,6 +9640,8 @@ tr.clickable{cursor:pointer}
             return (
               '<td class="num-cell">' + pctBadge(s.momPct, "mom") + "</td>"
             );
+          if (k === "mtd")
+            return '<td class="num-cell">' + pctBadge(s.mtdPct, "mom") + "</td>";
           if (k === "m1")
             return '<td class="num-cell">' + fmtBaht(s.m1) + "</td>";
           if (k === "arpu") {
@@ -9640,6 +9683,7 @@ tr.clickable{cursor:pointer}
           }
           if (key === "lmtdGa") return s.lmtdGa == null ? -1 : s.lmtdGa;
           if (key === "mom") return s.momPct == null ? -2 : s.momPct;
+          if (key === "mtd") return s.mtdPct == null ? -2 : s.mtdPct;
           if (key === "ap300") return (s.tiers && s.tiers[7]) || 0;
           if (key === "ap1dSubs") return s.ap1d;
           if (key === "ap30dSubs") return s.ap30d;
@@ -9905,6 +9949,7 @@ tr.clickable{cursor:pointer}
           if (col.key === "lmtdGa")
             return s.lmtdGa == null ? "—" : fmt(s.lmtdGa);
           if (col.key === "mom") return s.momPct == null ? "—" : pct(s.momPct);
+          if (col.key === "mtd") return s.mtdPct == null ? "—" : pct(s.mtdPct);
           if (col.key === "ap300") return fmt((s.tiers && s.tiers[7]) || 0);
           if (col.key === "ap1dSubs") return fmt(s.ap1d);
           if (col.key === "ap30dSubs") return fmt(s.ap30d);
@@ -10765,8 +10810,11 @@ tr.clickable{cursor:pointer}
             '<div class="dd-kpi"><div class="l">Target</div><div class="v">' +
             (s.hasTarget ? fmt(s.target) : "—") +
             "</div></div>" +
-            '<div class="dd-kpi"><div class="l">%MTD</div><div class="v">' +
+            '<div class="dd-kpi"><div class="l">%Ach</div><div class="v">' +
             pctBadge(s.achievePct, "achieve") +
+            "</div></div>" +
+            '<div class="dd-kpi"><div class="l">%MTD</div><div class="v">' +
+            pctColored(s.mtdPct) +
             "</div></div>" +
             '<div class="dd-kpi"><div class="l">%MOM</div><div class="v">' +
             pctColored(s.momPct) +
@@ -10898,9 +10946,9 @@ tr.clickable{cursor:pointer}
             items.push({
               level: "ok",
               text:
-                "MOM เทียบเดือนก่อนเฉพาะวันที่ <b>1-" +
+                "MTD เทียบเดือนก่อนเฉพาะวันที่ <b>1-" +
                 (sevMomCutoffDay || "?") +
-                "</b> เท่ากันทั้งสองเดือน",
+                "</b> เท่ากันทั้งสองเดือน · MOM เทียบ Run rate กับยอดทั้งเดือนของเดือนก่อน",
             });
             if (
               sevRevCutoffDay &&
@@ -11483,6 +11531,24 @@ tr.clickable{cursor:pointer}
         function sevPrevMonthGA(s) {
           return sevPrevMonthMetric(s, "ga");
         }
+        // Last month's FULL total for one store (for MOM: run rate vs last month's actual).
+        // null when there is no previous month to compare against.
+        function sevPrevMonthFull(s, metric) {
+          var mk = state.sev.currentMonthKey;
+          if (!mk) return null;
+          var avail = state.sev.monthsAvailable;
+          var idx = avail.indexOf(mk);
+          if (idx <= 0) return null;
+          var pm = s.byMonth[avail[idx - 1]];
+          return pm ? pm[metric] || 0 : 0;
+        }
+        // MOM for the selected 7-11 month: `cur` runs through day `cut` (GA: sevMomCutoffDay,
+        // revenue: sevRevCutoffDay), projected to the full month, vs last month's full total.
+        function sevMomRrOf(cur, prevFull, cut) {
+          var mk = state.sev.currentMonthKey;
+          var p = mk ? sevMonthPacing(mk) : null;
+          return momRrOf(cur, cut || (p ? p.daysElapsed : 0), p ? p.daysInMonth : 0, prevFull);
+        }
 
         function renderSevApMix() {
           var section = $("sevApMixSection");
@@ -11754,8 +11820,8 @@ tr.clickable{cursor:pointer}
           { key: "rev", label: "M1" },
           { key: "arpu", label: "ARPU" },
           { key: "achieve", label: "%Ach (RR)" },
-          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) ถึงวันนี้ ÷ Target ทั้งเดือน" },
-          { key: "mom", label: "%MOM" },
+          { key: "mtd", label: "%MTD", title: "GA (หรือ M1) วันที่ 1-N เทียบวันที่ 1-N ของเดือนก่อน" },
+          { key: "mom", label: "%MOM", title: "Run rate เดือนนี้ เทียบยอดจริงทั้งเดือนของเดือนก่อน" },
         ];
         function sevCmLbSortValue(row, key) {
           if (key === "name") return row.cm;
@@ -11763,7 +11829,7 @@ tr.clickable{cursor:pointer}
           if (key === "ga") return row.ga;
           if (key === "target") return row.target == null ? -1 : row.target;
           if (key === "achieve") return row.rrPct == null ? -1 : row.rrPct;
-          if (key === "mtd") return row.achievePct == null ? -1 : row.achievePct;
+          if (key === "mtd") return row.mtdPct == null ? -2 : row.mtdPct;
           if (key === "ap49") return row.ap49;
           if (key === "ap99") return row.ap99;
           if (key === "ap199") return row.ap199;
@@ -11827,6 +11893,8 @@ tr.clickable{cursor:pointer}
                 prevRev: 0,
                 curRevMature: 0,
                 hasPrevRev: false,
+                prevFullGA: 0,
+                prevFullRev: 0,
               });
             row.storeCount++;
             row.ga += v.ga;
@@ -11848,6 +11916,8 @@ tr.clickable{cursor:pointer}
                 row.prevRev += rc.prev;
                 row.hasPrevRev = true;
               }
+              row.prevFullGA += sevPrevMonthFull(s, "ga") || 0;
+              row.prevFullRev += sevPrevMonthFull(s, "revAmt") || 0;
             }
           });
           var cmNames = Object.keys(byCm);
@@ -11875,7 +11945,10 @@ tr.clickable{cursor:pointer}
               mk && !day && r.hasPrevRev && r.prevRev > 0
                 ? (r.curRevMature - r.prevRev) / r.prevRev
                 : null;
-            r.momPct = mode === "m1" ? m1MomPct : gaMomPct;
+            r.mtdPct = mode === "m1" ? m1MomPct : gaMomPct;
+            r.momPct = !(mk && !day) ? null : mode === "m1"
+              ? sevMomRrOf(r.curRevMature, r.prevFullRev, sevRevCutoffDay)
+              : sevMomRrOf(r.ga, r.prevFullGA, sevMomCutoffDay);
             r.arpu = arpuOf(r.revAmt, r.ga, r.ga, r.revGa);
             var tgt = targetActive ? sevCmTargetsFor(mk)[cm] : null;
             // GA target: same resolution as the Overall card (sevTargetParts), so a CM row and
@@ -11916,14 +11989,15 @@ tr.clickable{cursor:pointer}
             (day
               ? " (คลิกวันในกราฟด้านบนอีกครั้งเพื่อยกเลิก)"
               : mk
-                ? " · %MOM เทียบวันที่ 1-" +
+                ? " · %MTD เทียบวันที่ 1-" +
                   (sevMomCutoffDay || "?") +
+                  " · %MOM = Run rate เทียบเดือนก่อนทั้งเดือน" +
                   (sevRevCutoffDay && sevRevCutoffDay !== sevMomCutoffDay
                     ? " · รายได้เทียบวันที่ 1-" +
                       sevRevCutoffDay +
                       " (ตัดวันท้ายที่รายได้ยังเข้าไม่ครบ)"
                     : "")
-                : " · เลือกเดือนใดเดือนหนึ่งเพื่อดู %MOM") +
+                : " · เลือกเดือนใดเดือนหนึ่งเพื่อดู %MTD / %MOM") +
             (mk && !day
               ? " · %Ach (RR) = ยอดจนถึงตอนนี้ ÷ วันที่ผ่านมา × วันในเดือน ÷ Target"
               : "") +
@@ -12016,7 +12090,7 @@ tr.clickable{cursor:pointer}
                   '<td class="num-cell">' +
                   (r.apUnder100Pct != null ? pct(r.apUnder100Pct) : "—") +
                   "</td>",
-                mtd: '<td class="num-cell">' + pctBadge(r.achievePct, "achieve") + "</td>",
+                mtd: '<td class="num-cell">' + pctBadge(r.mtdPct, "mom") + "</td>",
                 mom:
                   '<td class="num-cell">' + pctBadge(r.momPct, "mom") + "</td>",
                 rev: revCell,
@@ -12174,10 +12248,7 @@ tr.clickable{cursor:pointer}
               pacing && pacing.expectedPct > 0
                 ? r.ga / pacing.expectedPct
                 : null;
-            r.momPct =
-              mk && !day && r.hasPrevGA && r.prevGA > 0
-                ? (r.ga - r.prevGA) / r.prevGA
-                : null;
+            r.momPct = mk && !day ? sevMomRrOf(r.ga, r.prevFullGA, sevMomCutoffDay) : null;
             // compares matured window vs matured window, NOT the displayed month-to-date total
             r.revDeltaPct =
               mk && !day && r.hasPrevRev && r.prevRev > 0
@@ -12223,8 +12294,7 @@ tr.clickable{cursor:pointer}
               : mk
                 ? // state the comparison windows -- they differ, and silently differing
                   // windows are exactly how the -40% vs -33% confusion happened
-                  " · %MOM เทียบวันที่ 1-" +
-                  (sevMomCutoffDay || "?") +
+                  " · %MOM = Run rate เทียบ GA ทั้งเดือนของเดือนก่อน" +
                   (sevRevCutoffDay && sevRevCutoffDay !== sevMomCutoffDay
                     ? " · รายได้เทียบวันที่ 1-" +
                       sevRevCutoffDay +
@@ -12549,7 +12619,7 @@ tr.clickable{cursor:pointer}
           function lmtdAndMom(x) {
             return (
               insCell("LMTD", "num", x.lmtdGa != null ? fmt(x.lmtdGa) : "—") +
-              insCell("%MOM", "pct", pctColored(x.momPct))
+              insCell("%MTD", "pct", pctColored(x.momPct))
             );
           }
           function aeCol(name) {
@@ -12562,7 +12632,7 @@ tr.clickable{cursor:pointer}
           function revLmtdAndMom(x) {
             return (
               insCell("LMTD", "baht", x.prevRevAmt != null ? fmtBaht(x.prevRevAmt) : "—") +
-              insCell("%MOM", "pct", pctColored(x.revMomPct))
+              insCell("%MTD", "pct", pctColored(x.revMomPct))
             );
           }
 
@@ -12604,7 +12674,7 @@ tr.clickable{cursor:pointer}
             topGA,
             "top-ga",
             null,
-            [["GA", "num"], ["LMTD", "num"], ["%MOM", "pct"], ["AE", "ae"]],
+            [["GA", "num"], ["LMTD", "num"], ["%MTD", "pct"], ["AE", "ae"]],
           );
           html += cardHtml(
             "tag-risk",
@@ -12625,7 +12695,7 @@ tr.clickable{cursor:pointer}
             zeroGA,
             "ga-0",
             null,
-            [["LMTD", "num"], ["%MOM", "pct"], ["AE", "ae"]],
+            [["LMTD", "num"], ["%MTD", "pct"], ["AE", "ae"]],
           );
           if (mk && !day) {
             html += cardHtml(
@@ -12650,7 +12720,7 @@ tr.clickable{cursor:pointer}
               revDeclining,
               "rev-declining",
               "rev",
-              [["M1", "baht"], ["LMTD", "baht"], ["%MOM", "pct"], ["AE", "ae"]],
+              [["M1", "baht"], ["LMTD", "baht"], ["%MTD", "pct"], ["AE", "ae"]],
             );
           }
           if (mk && !day) {
@@ -12674,7 +12744,7 @@ tr.clickable{cursor:pointer}
               declining,
               "declining",
               null,
-              [["GA", "num"], ["LMTD", "num"], ["%MOM", "pct"], ["AE", "ae"]],
+              [["GA", "num"], ["LMTD", "num"], ["%MTD", "pct"], ["AE", "ae"]],
             );
           }
           // ---- Week on week (WoW): fixed 7-day blocks of the selected month (W1 = days 1-7 ... W4 = 22-28;
@@ -13078,22 +13148,27 @@ tr.clickable{cursor:pointer}
           // available on this tab -- without it every number here is a level with nothing to judge it
           // against. Summed across the scope rather than averaging per-store percentages, matching how
           // the RTR side computes its CM-level MOM. Meaningless for a single day, so gated on that.
+          // momPct here is MTD (day 1..N vs day 1..N); runMomPct is MOM (run rate vs last month's full GA)
           var momPct = null,
+            runMomPct = null,
             momSub = "เลือกเดือนเพื่อเทียบกับเดือนก่อน";
           if (mk && !day) {
             var prevTot = 0,
+              prevFullTot = 0,
               hasPrev = false;
             stores.forEach(function (s) {
               var p = sevPrevMonthGA(s);
               if (p != null) {
                 prevTot += p;
+                prevFullTot += sevPrevMonthFull(s, "ga") || 0;
                 hasPrev = true;
               }
             });
+            runMomPct = hasPrev ? sevMomRrOf(totGa, prevFullTot, sevMomCutoffDay) : null;
             if (hasPrev && prevTot > 0) {
               momPct = (totGa - prevTot) / prevTot;
               momSub =
-                "เทียบเดือนก่อน" +
+                "MTD: เทียบเดือนก่อน" +
                 (sevMomCutoffDay
                   ? " ช่วงวันที่ 1-" + sevMomCutoffDay + " เท่ากัน"
                   : "") +
@@ -13107,7 +13182,7 @@ tr.clickable{cursor:pointer}
               momSub = "ไม่มีข้อมูลเดือนก่อนหน้าให้เทียบ";
             }
           } else if (day) {
-            momSub = "ดูรายวันอยู่ - MOM เทียบได้เฉพาะระดับเดือน";
+            momSub = "ดูรายวันอยู่ - MTD / MOM เทียบได้เฉพาะระดับเดือน";
           }
           var overviewCards = [
             { label: "จำนวนร้านทั้งหมด", value: fmt(stores.length), sub: "" },
@@ -13121,11 +13196,19 @@ tr.clickable{cursor:pointer}
               value: fmt(totGa),
               sub: "ยอดขายจริงจากไฟล์ 7-11",
             },
-            { label: "MTD (GA)", value: pctColored(momPct), sub: momSub },
             {
               label: "รายได้ (" + periodLabel + ")",
               value: fmtBaht(totRev),
               sub: "",
+            },
+            {
+              halves: [
+                { label: "MTD (GA)", value: pctColored(momPct) },
+                { label: "MOM (GA)", value: pctColored(runMomPct) },
+              ],
+              note: momPct != null && sevMomCutoffDay
+                ? "MTD = 1-" + sevMomCutoffDay + " เทียบ 1-" + sevMomCutoffDay + " เดือนก่อน · MOM = Run rate เทียบทั้งเดือน"
+                : momSub,
             },
           ];
           // Kept separate from overviewCards -- see the groups array below, which puts this
@@ -13329,7 +13412,7 @@ tr.clickable{cursor:pointer}
                     return '<div class="kpi-half"><div class="label">' + esc(h.label) + '</div><div class="value">' + h.value + "</div></div>";
                   })
                   .join("") +
-                "</div></div>"
+                "</div>" + (c.note ? '<div class="sub">' + esc(c.note) + "</div>" : "") + "</div>"
               );
             return (
               '<div class="kpi-card"><div class="label">' +
@@ -14553,7 +14636,7 @@ tr.clickable{cursor:pointer}
           "รหัสร้าน",
           "GA",
           "LMTD",
-          "%MOM",
+          "%MTD",
           "AE",
         ];
         function sevGaInsightsExportRows(items) {
@@ -14577,7 +14660,7 @@ tr.clickable{cursor:pointer}
           "รหัสร้าน",
           "M1",
           "LMTD",
-          "%MOM",
+          "%MTD",
           "AE",
         ];
         function sevRevInsightsExportRows(items) {
