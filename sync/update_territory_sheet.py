@@ -612,6 +612,25 @@ def parse_mapping_sheets(map_sheets):
     # order -- lets the Dtac/True merge below notice when a store's partner code changed
     # between mapping sheets (see the retirement block below).
     raw_seen_canonicals = {}
+    # Canonicals that some single mapping sheet lists as two separate rows are two real
+    # stores, never one store whose partner code changed. An older sheet can pair one of them
+    # with the other's partner code (Dec'26: two shops both named "เอกมือถือ", 71402914 and
+    # 71007478, where Q2 paired 71402914 with 71007478's True code 17034823); without this
+    # check the retirement below merged the two stores into one.
+    sheet_rosters = []  # per mapping sheet: the canonical code of each of its rows
+    for rows2d in map_sheets:
+        h_idx = find_header_row(rows2d, MAP_REQUIRED_NORM, 20)
+        if h_idx < 0:
+            continue
+        listed = set()
+        for row in rows2d[h_idx + 1:]:
+            c = next((str(get(row, i)).strip() for i in (0, 1) if row and get(row, i) not in (None, "")), None)
+            if c:
+                listed.add(c)
+        sheet_rosters.append(listed)
+
+    def listed_apart(a, b):
+        return any(a in roster and b in roster for roster in sheet_rosters)
 
     for rows2d in map_sheets:
         h_idx = find_header_row(rows2d, MAP_REQUIRED_NORM, 20)
@@ -653,10 +672,14 @@ def parse_mapping_sheets(map_sheets):
             # self-reference) rather than leave it double-counted -- detected purely from
             # the pairing history here, not any fixed list, so this keeps working
             # whichever specific codes happen to conflict on a future refresh.
+            kept_raw = set()  # raw codes left with the store another sheet lists separately
             for raw in (code_d, code_t):
                 if not raw:
                     continue
                 for prior_canonical in raw_seen_canonicals.get(raw, ()):
+                    if prior_canonical != canonical and listed_apart(prior_canonical, canonical):
+                        kept_raw.add(raw)
+                        continue
                     if prior_canonical != canonical and prior_canonical in canonical_to_cm:
                         del canonical_to_cm[prior_canonical]
                         canonical_to_mall_type.pop(prior_canonical, None)
@@ -664,11 +687,12 @@ def parse_mapping_sheets(map_sheets):
                         canonical_to_name.pop(prior_canonical, None)
                         canonical_to_district.pop(prior_canonical, None)
                         code_to_canonical[prior_canonical] = canonical
-                raw_seen_canonicals.setdefault(raw, set()).add(canonical)
+                if raw not in kept_raw:
+                    raw_seen_canonicals.setdefault(raw, set()).add(canonical)
 
-            if code_d:
+            if code_d and code_d not in kept_raw:
                 code_to_canonical[code_d] = canonical
-            if code_t:
+            if code_t and code_t not in kept_raw:
                 code_to_canonical[code_t] = canonical
 
             cm = str(get(row, cm_col)).strip() if cm_col is not None and get(row, cm_col) else UNMAPPED_CM

@@ -221,5 +221,30 @@ class FetchSkipsClosedMonths(unittest.TestCase):
         self.assertFalse(f.is_settled("7-Eleven Store Database.xlsx", dec, "7-11"))
 
 
+class MappingStoreMergeTest(unittest.TestCase):
+    """Dtac/True code merge across mapping sheets (parse_mapping_sheets)."""
+    HEADER = ["Dtac", "True", "Retailer Name", "Cluster", "CM"]
+
+    def sheet(self, *rows):
+        cl = "x " + u.TARGET_CLUSTER_KEYWORD
+        return [self.HEADER] + [[d, t, "shop", cl, "CM A"] for d, t in rows]
+
+    def test_stores_one_sheet_lists_apart_stay_apart(self):
+        # newest sheet: two stores; an older sheet pairs D1 with D2's True code T2
+        res = u.parse_mapping_sheets([self.sheet(("D1", "T1"), ("D2", "T2")), self.sheet(("D1", "T2"))])
+        code_to_canonical, canonical_to_cm = res[0], res[1]
+        self.assertEqual(code_to_canonical["D2"], "D2")
+        self.assertEqual(code_to_canonical["T2"], "D2")
+        self.assertIn("D1", canonical_to_cm)
+        self.assertIn("D2", canonical_to_cm)
+
+    def test_changed_dtac_code_still_merges(self):
+        # one store whose Dtac code changed between sheets (never listed together): one store
+        res = u.parse_mapping_sheets([self.sheet(("D1", "T1")), self.sheet(("D2", "T1"))])
+        code_to_canonical, canonical_to_cm = res[0], res[1]
+        self.assertEqual(code_to_canonical["D1"], "D2")
+        self.assertNotIn("D1", canonical_to_cm)
+
+
 if __name__ == "__main__":
     unittest.main()
