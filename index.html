@@ -6699,31 +6699,22 @@ tr.clickable{cursor:pointer}
         }
         // AP1D Quality bar from the monthly KPI block (Mass + Migrant, ซิมอันลิมิต excluded).
         var AQ_KPI = 0.72;
-        // Activation = AP / GA of Mass + Migrant SIMs only (Tourist is left out). The excluded shops
-        // (ซิมอันลิมิต) come out of the main figure; the same figure with them is shown as "รวม".
+        // Activation = AP / GA of Mass + Migrant SIMs only (Tourist is left out). ซิมอันลิมิต follows the
+        // RTR switch like everything else: "ไม่รวม" has already dropped the shop from the stores, "รวม" keeps it.
         function activationOf(stores) {
-          var a = { ga: 0, ap1d: 0, ap30d: 0, exGa: 0, exAp1d: 0, exAp30d: 0, ok: false };
+          var a = { ga: 0, ap1d: 0, ap30d: 0, ok: false };
           stores.forEach(function (s) {
             if (s.ap1dMM != null) a.ok = true; // any store carrying the split = published after the update
             var g = (s.mass || 0) + (s.migrant || 0);
             a.ga += g;
             a.ap1d += s.ap1dMM || 0;
             a.ap30d += s.ap30dMM || 0;
-            if (isActivationExcluded(s)) {
-              a.exGa += g;
-              a.exAp1d += s.ap1dMM || 0;
-              a.exAp30d += s.ap30dMM || 0;
-            }
           });
           return a;
         }
-        // {rate, ap, ga, full, excluded} for one key; rate leaves the excluded shops out when that is possible.
+        // {rate, ap, ga} for one key ("ap1d" / "ap30d").
         function activationRate(a, key) {
-          var ap = a[key], ex = key === "ap1d" ? a.exAp1d : a.exAp30d;
-          var full = a.ga > 0 ? ap / a.ga : null;
-          var gaX = a.ga - a.exGa;
-          if (!(a.exGa > 0) || !(gaX > 0)) return { rate: full, ap: ap, ga: a.ga, full: full, excluded: false };
-          return { rate: (ap - ex) / gaX, ap: ap - ex, ga: gaX, full: full, excluded: true };
+          return { rate: a.ga > 0 ? a[key] / a.ga : null, ap: a[key], ga: a.ga };
         }
         // Sums over the stores inside the CURRENT filters (CM / COM / district / mall type), and the same
         // filters on last month for the marker and the pp change.
@@ -6740,16 +6731,15 @@ tr.clickable{cursor:pointer}
               (act.ok ? "ไม่มี GA ซิม Mass + Migrant ในมุมมองนี้" : "ชีตนี้ยังไม่แยก AP ของ Mass + Migrant · รันอัปเดตอีกครั้ง") + "</div>";
             return;
           }
-          var cur1 = activationRate(act, "ap1d");
           $("rtrQualityHint").textContent =
             "AP ÷ GA ของซิม Mass + Migrant" +
-            (cur1.excluded ? " · ไม่รวมซิมอันลิมิต" : "") +
+            (state.rtr.excludeUnlimited ? " · ไม่รวมซิมอันลิมิต" : " · รวมซิมอันลิมิต") +
             (prevAct ? " · จุดกลวงบนแถบ = " + prevM.label : "");
-          // Share of AP1D subs in the 300+ baht band, same Mass + Migrant / no-ซิมอันลิมิต basis as the two cards above
+          // Share of AP1D subs in the 300+ baht band, same Mass + Migrant basis as the two cards above
           function ap300Of(stores) {
             var n = 0, total = 0, any = false;
             stores.forEach(function (s) {
-              if (!s.tiersMM || isActivationExcluded(s)) return;
+              if (!s.tiersMM) return;
               any = true;
               n += s.tiersMM[7];
               total += s.tiersMM.reduce(function (a, b) { return a + b; }, 0);
@@ -6757,8 +6747,7 @@ tr.clickable{cursor:pointer}
             return any && total > 0 ? { rate: n / total, ap: n, ga: total } : null;
           }
           function apSub(c) {
-            return '<b>' + fmt(c.ap) + "</b> จาก " + fmt(c.ga) + " ซิม" +
-              (c.excluded ? " · รวมซิมอันลิมิตด้วย = " + pct1(c.full) : "");
+            return '<b>' + fmt(c.ap) + "</b> จาก " + fmt(c.ga) + " ซิม";
           }
           function card(name, c, p, kpi, sub) {
             var status = kpi == null ? "" : c.rate >= kpi ? "is-ok" : "is-below";
