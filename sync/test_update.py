@@ -134,10 +134,14 @@ class ClosedStores(unittest.TestCase):
             ws.append(["Dtac code", "True code", "Retailer Name", "Cluster", "COM", "CM", "Group \nTiers By BW"])
             ws.append(["D1", "T1", "Shop", "Pak Kret", "Com A", "Cm A", "Defend"])
             ws.append(["D2", "T2", "Gone", "Pak Kret", "Com A", "Cm A", " Close "])
+            ws.append(["D3", "T3", "Moved", "Mueang Nonthaburi", "Com X", "Cm X", "Activate"])
+            ws.append(["D4", "T4", "No tier", "Pak Kret", "Com A", "Cm A", None])
             wb.save(path)
             groups = {}
-            u.extract_routing_overrides(path, {"D1": "D1", "D2": "D2"}, {}, groups)
-        self.assertEqual(groups, {"D1": "Defend", "D2": "Close"})
+            u.extract_routing_overrides(path, {"D1": "D1", "D2": "D2", "D3": "D3", "D4": "D4"}, {}, groups)
+        # a store in another cluster or without a tier still gets a key; only a store the sheet
+        # no longer lists at all (D5) is missing, which the publish step reads as Close
+        self.assertEqual(groups, {"D1": "Defend", "D2": "Close", "D3": "", "D4": ""})
         self.assertTrue(u.is_hidden_closed(groups["D2"], 0))
         self.assertFalse(u.is_hidden_closed(groups["D2"], 3))
         self.assertFalse(u.is_hidden_closed(groups["D1"], 0))

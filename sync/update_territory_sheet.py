@@ -902,11 +902,14 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None, canonica
         if not row:
             continue
         cluster = get(row, cluster_col) if cluster_col is not None else None
-        if not in_target_cluster(cluster):
-            continue
         code_d = str(get(row, 0)).strip() if get(row, 0) not in (None, "") else None
         code_t = str(get(row, 1)).strip() if get(row, 1) not in (None, "") else None
         canonical = (code_to_canonical.get(code_d) or code_to_canonical.get(code_t)) if (code_d or code_t) else None
+        if not in_target_cluster(cluster):
+            # moved to another cluster, not dropped: keep it out of the "missing = Close" rule
+            if canonical and canonical_to_group is not None:
+                canonical_to_group.setdefault(canonical, "")
+            continue
         if not canonical:
             if not (code_d or code_t) or new_stores is None:
                 continue
@@ -930,9 +933,10 @@ def extract_routing_overrides(path, code_to_canonical, new_stores=None, canonica
             cm = str(get(row, cm_col) or "").strip()
             if cm:
                 canonical_to_cm[canonical] = cm
-        if group_col is not None and canonical_to_group is not None:
-            group = str(get(row, group_col) or "").strip()
-            if group:
+        if canonical_to_group is not None:
+            # every routed store gets a key, even with no group, so a store missing here reads as dropped
+            group = str(get(row, group_col) or "").strip() if group_col is not None else ""
+            if group or canonical not in canonical_to_group:
                 canonical_to_group[canonical] = group
 
         for b in blocks:
@@ -1572,7 +1576,9 @@ def process_rtr_workbook(path, sheet_overrides=None, routing_path=None):
     for m in months:
         for s in m["stores"]:
             s["com"] = canonical_to_com.get(s["code"], "")
-            s["group"] = canonical_to_group.get(s["code"], "")
+            # A store the newest routing sheet no longer lists was dropped from the route (Dec'26: 8 stores
+            # marked Close in the previous file vanished from the V1 file): treat it as Close.
+            s["group"] = canonical_to_group.get(s["code"], "Close" if canonical_to_group else "")
         d = parse_sheet_date(m["sheetName"])
         mo_key = MONTH_LABEL[d["monthIndex"]].lower() if d else None
         coms_here = {s["com"] for s in m["stores"] if s["com"]}
